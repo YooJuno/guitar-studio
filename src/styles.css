@@ -425,37 +425,25 @@ select:hover,
 input:hover {
   border-color: var(--guide);
 }
-.form-row {
-  display: flex;
-  gap: 14px;
-  margin-bottom: 20px;
-}
-.form-row > label {
-  flex: 1;
-  min-width: 0;
-}
-
 .segmented {
   display: flex;
-  background: var(--soft);
-  padding: 3px;
-  border-radius: 8px;
+  align-items: center;
+  gap: 2px;
 }
 .segmented button {
   flex: 1;
-  min-height: 38px;
+  min-height: 44px;
   padding: 4px 12px;
   color: var(--muted);
   font-size: 15px;
   font-weight: 550;
-  border-radius: 6px;
   white-space: nowrap;
+  border-bottom: 2px solid transparent;
 }
 .segmented button.active {
-  background: var(--paper);
-  box-shadow: 0 1px 3px #0002;
+  border-color: var(--signal);
   color: var(--ink);
-  font-weight: 650;
+  font-weight: 700;
 }
 .panel-tabs {
   display: flex;
@@ -808,9 +796,7 @@ input:hover {
 .tempo-control,
 .tempo-control > div,
 .metro-buttons,
-.beat-lights,
-.volume-row,
-.metro-swing {
+.beat-lights {
   display: flex;
   justify-content: center;
   align-items: center;
@@ -925,55 +911,75 @@ input:hover {
   font-size: 14px;
 }
 .metro-settings {
-  border-left: 1px solid var(--border);
-  padding-left: clamp(24px, 4vw, 60px);
+  min-width: 0;
 }
 .metro-settings .panel-tabs {
-  margin-bottom: 18px;
-  gap: 24px;
+  gap: 18px;
 }
-.metro-settings .form-row {
-  margin-bottom: 12px;
-  gap: 12px;
+.metro-settings .panel-tabs button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
 }
-.metro-settings select {
-  margin-top: 4px;
-  border: 0;
-  background: var(--soft);
-  height: 44px;
-}
-.metro-subdivision > div:first-child {
+.metro-setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 14px;
+  gap: 10px;
+  min-height: 48px;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+}
+.metro-setting-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: max-content;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 550;
+}
+.metro-setting-row select {
+  margin: 0;
+  width: auto;
+  max-width: 66%;
+  padding: 6px 4px 6px 10px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+}
+.metro-meter {
+  display: flex;
+  align-items: center;
   color: var(--muted);
-  font-weight: 500;
+}
+.metro-meter select {
+  max-width: none;
+}
+.metro-subdivisions .segmented button {
+  padding-inline: 8px;
 }
 .metro-swing {
-  gap: 8px;
-  min-height: 30px;
+  padding-inline-start: 25px;
 }
 .metro-swing input {
-  margin: 0;
-  width: 16px;
-  height: 16px;
-}
-.subdivisions {
-  margin: 4px 0 14px;
-}
-.volume-row {
-  gap: 12px;
-  min-height: 38px;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
 }
 .volume-row input {
-  flex: 1;
-  min-width: 0;
-  height: 26px;
+  width: min(55%, 220px);
+  height: 36px;
+  margin-inline-start: auto;
 }
-.volume-row span {
-  min-width: 40px;
+.volume-row > span:last-child {
+  width: 4ch;
   text-align: right;
+}
+.metro-setting-pane .preset-form {
+  padding-top: 12px;
 }
 .preset-list {
   max-height: max(150px, calc(var(--workspace-height) - 230px));
@@ -1057,16 +1063,6 @@ input:hover {
     padding: 5px;
     margin: -5px;
   }
-  .metro-settings .form-row {
-    margin-bottom: 6px;
-  }
-  .metro-settings select {
-    padding: 6px 8px;
-    height: 40px;
-  }
-  .subdivisions {
-    margin: 2px 0 6px;
-  }
   .metro-settings .preset-list {
     max-height: none;
   }
@@ -1080,5 +1076,33 @@ input:hover {
   }
   .metro-buttons .play-large {
     min-width: 98px;
+  }
+}
+
+.score-nav {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  margin: 0 auto 18px;
+}
+.score-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 6px;
+  min-height: 44px;
+  border-bottom: 2px solid transparent;
+  font-size: 15px;
+  color: var(--muted);
+}
+.score-nav a[aria-current] {
+  border-color: var(--signal);
+  color: var(--ink);
+  font-weight: 650;
+}
+
+@media (max-width: 530px) {
+  .score-nav {
+    margin-bottom: 8px;
   }
 }

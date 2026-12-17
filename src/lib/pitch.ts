@@ -152,17 +152,20 @@ interface SpectralPeak {
 function spectralPeaks(
   samples: Float32Array,
   sampleRate: number,
-  soloLevel?: ReturnType<typeof signalLevel>,
+  analysisLevel?: ReturnType<typeof signalLevel>,
+  rejectLocalNoise = false,
 ): SpectralPeak[] {
   let size = 1;
   while (size * 2 <= Math.min(samples.length, 32768)) size *= 2;
   if (size < 1024) return [];
-  const values = soloLevel ? samples : samples.subarray(samples.length - size);
+  const values = analysisLevel
+    ? samples
+    : samples.subarray(samples.length - size);
   const count = values.length;
   // A denser frequency grid improves peak interpolation on short solo frames.
-  if (soloLevel) while (size < count * 2) size *= 2;
-  const { mean, rms } = soloLevel ?? signalLevel(values);
-  if (rms < (soloLevel ? 0.00015 : 0.0003)) return [];
+  if (analysisLevel) while (size < count * 2) size *= 2;
+  const { mean, rms } = analysisLevel ?? signalLevel(values);
+  if (rms < (analysisLevel ? 0.00015 : 0.0003)) return [];
   const real = new Float64Array(size);
   const imaginary = new Float64Array(size);
   for (let i = 0; i < count; i++)
@@ -212,7 +215,7 @@ function spectralPeaks(
   }
   // Broadband noise creates thousands of accidental local maxima. Reject it
   // before associating peaks with open strings; a tonal frame concentrates energy.
-  if (maximum < rms * (soloLevel ? 0.38 : 0.12)) return [];
+  if (maximum < rms * (analysisLevel ? 0.38 : 0.12)) return [];
   const peaks: SpectralPeak[] = [];
   const binHz = sampleRate / size;
   const floor = Math.max(0.00002, maximum * 0.003);
@@ -223,6 +226,13 @@ function spectralPeaks(
       magnitude[bin] <= magnitude[bin + 1]
     )
       continue;
+    if (rejectLocalNoise) {
+      const neighborhood = Array.from(
+        magnitude.subarray(Math.max(1, bin - 28), bin + 29),
+      ).sort((a, b) => a - b);
+      const median = neighborhood[Math.floor(neighborhood.length / 2)];
+      if (magnitude[bin] < median * 4.5) continue;
+    }
     const left = Math.log(Math.max(1e-12, magnitude[bin - 1]));
     const center = Math.log(magnitude[bin]);
     const right = Math.log(Math.max(1e-12, magnitude[bin + 1]));
@@ -253,22 +263,10 @@ export function detectStringPitch(
     return null;
   const lowest = Math.min(...targets);
   if (!(lowest > 0) || !Number.isFinite(lowest)) return null;
-  const stride = Math.max(1, Math.floor(sampleRate / 12000));
-  const rate = sampleRate / stride;
   const duration = lowest < 55 ? 0.28 : 0.18;
-  const count = Math.min(
-    Math.floor(samples.length / stride),
-    Math.round(rate * duration),
-  );
+  const { frame, rate } = pitchFrame(samples, sampleRate, duration);
+  const count = frame.length;
   if (count < 1024) return detectPitch(samples, sampleRate);
-  const frame = new Float32Array(count);
-  let offset = samples.length - count * stride;
-  for (let i = 0; i < count; i++) {
-    let value = 0;
-    for (let j = 0; j < stride; j++) value += samples[offset++];
-    frame[i] = value / stride;
-  }
-
   const level = signalLevel(frame);
   const { rms } = level;
   // If the entire first part is silence, the Hann window only sees a
@@ -347,116 +345,249 @@ export function detectStringPitch(
   return best;
 }
 
-/**
- * Experimental tuning-aware polyphonic detector, independently implemented from
- * harmonic salience principles. It searches only ±85 cents around each open string.
- * Fundamental evidence is required; shared lower-string harmonics are discounted.
- * It is intentionally conservative about absent strings and overlapping octaves.
- */
+function pitchFrame(
+  samples: Float32Array,
+  sampleRate: number,
+  seconds: number,
+) {
+  const stride = Math.max(1, Math.floor(sampleRate / 12000));
+  const rate = sampleRate / stride;
+  const count = Math.min(
+    Math.floor(samples.length / stride),
+    Math.round(rate * seconds),
+  );
+  const frame = new Float32Array(count);
+  let offset = samples.length - count * stride;
+  for (let i = 0; i < count; i++) {
+    let value = 0;
+    for (let j = 0; j < stride; j++) value += samples[offset++];
+    frame[i] = value / stride;
+  }
+  return { frame, rate };
+}
+
+interface Partial {
+  harmonic: number;
+  peak: SpectralPeak;
+  overlap: number;
+}
+
+/** Find open strings in a chord while excluding partials explained by lower strings. */
 export function detectPolyphonic(
   samples: Float32Array,
   sampleRate: number,
-  targets: number[],
+  targets: readonly number[],
+  previous: readonly (number | null)[] = [],
 ): Array<StringEstimate | null> {
-  const empty = () => targets.map(() => null);
-  if (!(sampleRate > 0) || targets.length === 0 || samples.length < 2048)
-    return empty();
-  const peaks = spectralPeaks(samples, sampleRate);
-  if (!peaks.length) return empty();
-  const maximum = Math.max(...peaks.map((peak) => peak.amplitude));
-  const candidates: Array<{
-    result: StringEstimate;
-    amplitude: number;
-    harmonics: number;
-  } | null> = targets.map((target) => {
-    if (!(target > 0) || !Number.isFinite(target)) return null;
-    const possible = peaks.filter(
-      (peak) =>
-        Math.abs(centsBetween(peak.frequency, target)) <= 85 &&
-        peak.amplitude >= maximum * 0.012,
-    );
-    let best: {
-      result: StringEstimate;
-      amplitude: number;
-      harmonics: number;
-      score: number;
-    } | null = null;
-    for (const fundamental of possible) {
-      let weightedFrequency = fundamental.frequency * fundamental.amplitude;
-      let weight = fundamental.amplitude;
-      let score = fundamental.amplitude;
-      let harmonics = 0;
-      for (let harmonic = 2; harmonic <= 7; harmonic++) {
-        const expected = fundamental.frequency * harmonic;
-        // Limit tolerance to a few cents plus FFT resolution, avoiding neighbouring notes.
-        const tolerance = Math.max(
-          (sampleRate / 32768) * 1.3,
-          expected * 0.0035,
-        );
-        let partial: SpectralPeak | undefined;
-        for (const peak of peaks) {
-          if (
-            Math.abs(peak.frequency - expected) <= tolerance &&
-            (!partial || peak.amplitude > partial.amplitude)
-          )
-            partial = peak;
-        }
-        if (!partial || partial.amplitude < maximum * 0.006) continue;
-        harmonics++;
-        const partialWeight = partial.amplitude / Math.sqrt(harmonic);
-        weightedFrequency += (partial.frequency / harmonic) * partialWeight;
-        weight += partialWeight;
-        score += partialWeight;
-      }
-      const frequency = weightedFrequency / weight;
-      const confidence = clamp(
-        0.5 +
-          Math.min(0.25, harmonics * 0.065) +
-          Math.min(0.24, (fundamental.amplitude / maximum) * 0.5),
-        0,
-        0.99,
-      );
-      if (!best || score > best.score)
-        best = {
-          result: {
-            frequency,
-            cents: centsBetween(frequency, target),
-            confidence,
-          },
-          amplitude: fundamental.amplitude,
-          harmonics,
-          score,
-        };
-    }
-    return best;
-  });
-  // A low E's fourth partial is also a high E. A partial alone must not be
-  // presented as proof of another physical string. When a collision is present,
-  // require more amplitude than a conservative lower-string harmonic envelope.
-  return candidates.map((candidate, index) => {
-    if (!candidate) return null;
-    let sharedEvidence = 0;
-    for (let lowerIndex = 0; lowerIndex < targets.length; lowerIndex++) {
-      const lower = candidates[lowerIndex];
-      if (!lower || targets[lowerIndex] >= targets[index]) continue;
-      const ratio = candidate.result.frequency / lower.result.frequency;
-      const harmonic = Math.round(ratio);
+  const result: Array<StringEstimate | null> = targets.map(() => null);
+  const ordered = targets
+    .flatMap((target, index) =>
+      Number.isFinite(target) && target > 0 ? [{ target, index }] : [],
+    )
+    .sort((a, b) => a.target - b.target);
+  if (
+    !Number.isFinite(sampleRate) ||
+    sampleRate <= 0 ||
+    !ordered.length ||
+    samples.length < 2048
+  )
+    return result;
+
+  const { frame, rate } = pitchFrame(
+    samples,
+    sampleRate,
+    ordered[0].target < 55 ? 0.68 : 0.58,
+  );
+  const level = signalLevel(frame);
+  const peaks = spectralPeaks(frame, rate, level, true);
+  if (!peaks.length) return result;
+  const strongest = Math.max(...peaks.map((peak) => peak.amplitude));
+  const bin = rate / frame.length;
+  // Small peaks very close to a loud component can be Hann sidelobes.
+  const usable = peaks.filter(
+    (p) =>
+      p.amplitude >= strongest * 0.006 &&
+      !peaks.some(
+        (other) =>
+          other.amplitude > p.amplitude * 18 &&
+          Math.abs(other.frequency - p.frequency) < bin * 4,
+      ),
+  );
+  const lowerStrings: number[] = [];
+  const overlap = (pitch: number) => {
+    let total = 0;
+    for (const lower of lowerStrings) {
+      const harmonic = Math.round(pitch / lower);
       if (
-        harmonic < 2 ||
-        harmonic > 8 ||
-        Math.abs(centsBetween(ratio, harmonic)) > 10
+        harmonic < 1 ||
+        Math.abs(pitch - lower * harmonic) > Math.max(bin * 0.85, pitch * 0.005)
       )
         continue;
-      sharedEvidence += (lower.amplitude / harmonic) * 1.6;
+      // Estimate the contribution from the lower string using adjacent
+      // harmonics rather than assuming its fundamental is always the loudest.
+      let neighbor = 0;
+      for (const peak of usable) {
+        const order = Math.round(peak.frequency / lower);
+        if (Math.abs(order - harmonic) !== 1 || order < 1) continue;
+        if (
+          Math.abs(peak.frequency - lower * order) <=
+          Math.max(bin, peak.frequency * 0.007)
+        )
+          neighbor = Math.max(neighbor, peak.amplitude);
+      }
+      total = Math.max(total, neighbor * 0.43, strongest * 0.008);
     }
-    if (sharedEvidence > 0 && candidate.amplitude < sharedEvidence * 1.1)
-      return null;
-    return {
-      ...candidate.result,
-      confidence:
-        sharedEvidence > 0
-          ? Math.min(candidate.result.confidence, 0.76)
-          : candidate.result.confidence,
-    };
-  });
+    return total;
+  };
+
+  for (const { target, index } of ordered) {
+    if (
+      ordered.some((other) => other.index !== index && other.target === target)
+    )
+      continue;
+    const estimatedOverlap = new Map(
+      usable.map((peak) => [peak, overlap(peak.frequency)]),
+    );
+    let bestScore = 0;
+    for (const peak of usable) {
+      // Higher partials can locate a weak string even when its fundamental is
+      // close to a stronger one. A shared peak alone does not identify it.
+      for (let order = 1; order <= 5; order++) {
+        const seed = peak.frequency / order;
+        if (Math.abs(centsBetween(seed, target)) > 85) continue;
+        if (
+          ordered.some(
+            (other) =>
+              other.index !== index &&
+              Math.abs(centsBetween(seed, other.target)) <
+                Math.abs(centsBetween(seed, target)),
+          )
+        )
+          continue;
+        const partials: Partial[] = [];
+        for (let h = 1; h <= 10; h++) {
+          const expected = seed * h;
+          const tolerance = Math.max(bin * 0.51, expected * 0.003);
+          const match = usable.reduce<SpectralPeak | undefined>(
+            (best, candidate) =>
+              Math.abs(candidate.frequency - expected) <= tolerance &&
+              (!best ||
+                Math.abs(candidate.frequency - expected) <
+                  Math.abs(best.frequency - expected))
+                ? candidate
+                : best,
+            undefined,
+          );
+          if (match) {
+            partials.push({
+              harmonic: h,
+              peak: match,
+              overlap: estimatedOverlap.get(match)!,
+            });
+          }
+        }
+        const root = partials.find((p) => p.harmonic === 1);
+        const independent = partials.filter((p) => p.overlap === 0);
+        const strongestIndependent = Math.max(
+          0,
+          ...independent.map((partial) => partial.peak.amplitude),
+        );
+        const cleanRoot = root?.overlap === 0;
+        const cleanPartials = independent.filter(
+          (p) => p.peak.amplitude >= strongest * 0.018,
+        );
+        const strongShared = partials.filter(
+          (p) =>
+            p.overlap > 0 &&
+            p.peak.amplitude >=
+              Math.max(
+                strongest * 0.012,
+                p.overlap * (p.harmonic === 1 ? 1.2 : 1.6),
+              ),
+        );
+        // With no clean fundamental, require support from more than one low
+        // partial and prohibit octave guesses from just even harmonics.
+        const independentSeries =
+          cleanPartials.length >= 2 &&
+          cleanPartials.some((p) => p.harmonic <= 3) &&
+          cleanPartials.some((p) => p.harmonic % 2 !== 0) &&
+          cleanPartials.some((p) => p.harmonic % 3 !== 0);
+        const sharedSeries =
+          root &&
+          root.overlap > 0 &&
+          root.peak.amplitude >= root.overlap &&
+          strongShared.some((p) => p.harmonic === 2) &&
+          (strongShared.some((p) => p.harmonic === 3) ||
+            cleanPartials.some((p) => p.harmonic > 1 && p.harmonic <= 5) ||
+            root.peak.amplitude >= root.overlap * 2.2);
+        // If a strum already established nearby pitch and some harmonics
+        // still stand out, allow a weaker second partial to sustain it.
+        const recent = previous[index];
+        const sustaining =
+          recent != null &&
+          root &&
+          root.overlap > 0 &&
+          Math.abs(centsBetween(root.peak.frequency, recent)) <= 12 &&
+          root.peak.amplitude >= root.overlap * 1.15 &&
+          partials.some(
+            (p) =>
+              p.harmonic > 1 &&
+              p.harmonic <= 5 &&
+              p.peak.amplitude > Math.max(p.overlap * 1.2, strongest * 0.009),
+          );
+        const dominantRoot =
+          cleanRoot && root.peak.amplitude >= strongest * 0.02;
+        // Even a strong peak can be an unresolved collision. If the low
+        // string explains it, prefer a compatible independent partial.
+        const nearbyIndependent = independent.filter((p) => p.harmonic <= 5);
+        const preferIndependent =
+          !cleanRoot &&
+          nearbyIndependent.some((p) => p.peak.amplitude >= strongest * 0.018);
+
+        if (!cleanRoot && !independentSeries && !sharedSeries && !sustaining)
+          continue;
+        if (!root && cleanPartials.length < 3) continue;
+        if (cleanRoot && !dominantRoot && !independentSeries) continue;
+
+        let score = 0,
+          weighted = 0,
+          weight = 0;
+        for (const { harmonic, peak, overlap } of partials) {
+          if (harmonic > 7) continue;
+          const strength = Math.max(0, peak.amplitude - overlap);
+          if (strength <= 0) continue;
+          const w =
+            (Math.sqrt(strength) / harmonic) *
+            (harmonic === 1 && cleanRoot
+              ? 2.5
+              : overlap && preferIndependent
+                ? 0.13
+                : 1);
+          weighted += (peak.frequency / harmonic) * w;
+          weight += w;
+          score += Math.sqrt(strength / strongest) / Math.sqrt(harmonic);
+        }
+        if (!weight) continue;
+        const frequency = weighted / weight;
+        const cents = centsBetween(frequency, target);
+        if (recent != null && Math.abs(centsBetween(frequency, recent)) <= 12)
+          score *= 1.35;
+        if (Math.abs(cents) > 85 || score <= bestScore) continue;
+        result[index] = {
+          frequency,
+          cents,
+          confidence: Math.min(
+            0.98,
+            0.7 +
+              (independent.length + strongShared.length) * 0.043 +
+              (strongestIndependent / strongest) * 0.15,
+          ),
+        };
+        bestScore = score;
+      }
+    }
+    const pitch = result[index];
+    if (pitch) lowerStrings.push(pitch.frequency);
+  }
+  return result;
 }

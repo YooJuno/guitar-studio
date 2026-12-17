@@ -192,3 +192,16 @@ test("small alternating errors settle, while a real tuning change is followed", 
     if (i === 18) assert.ok(Math.abs(cents(result.frequency, newPitch)) < 2);
   }
 });
+
+test("polyphonic tracking rejects a single-frame detection and holds a confirmed reading across dropouts", () => {
+  const tracker = new PitchTracker({ confirmCents: 18, holdMs: 950 });
+  assert.equal(tracker.update(confident(110), 0, 0.05), null);
+  assert.equal(tracker.update(null, 80, 0.05), null);
+  assert.equal(tracker.update(confident(110), 160, 0.05), null);
+  assert.equal(tracker.update(confident(110.1), 240, 0.05)?.held, false);
+  const spike = tracker.update(confident(110 * 2 ** (40 / 1200)), 320, 0.05);
+  assert.ok(spike?.held && spike.frequency === 110.1);
+  assert.equal(tracker.update(null, 1040, 0.01)?.frequency, 110.1);
+  assert.equal(tracker.update(null, 1200, 0.01), null);
+  assert.equal(tracker.recentFrequency(1200), null);
+});

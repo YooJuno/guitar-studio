@@ -197,3 +197,35 @@ test("the latest pluck replaces a ringing previous string within 180 ms", () => 
   const found = detectStringPitch(previous, rate, guitar);
   assert.ok(found && Math.abs(cents(found.frequency, guitar[5])) < 2);
 });
+
+test("quiet B and high E stay on their own frequencies next to louder harmonics", () => {
+  const offsets = [-16, 14, -22, 8, 9, 36];
+  const gains = [0.22, 0.07, 0.12, 0.03, 0.038, 0.025];
+  const signal = new Float32Array(samples);
+  guitar.forEach((target, index) => {
+    const string = tone(
+      target * 2 ** (offsets[index] / 1200),
+      gains[index],
+      [0.23, 1, 0.44, 0.31, 0.2, 0.09],
+    );
+    string.forEach((value, i) => {
+      signal[i] += value;
+    });
+  });
+  const estimates = detectPolyphonic(signal, rate, guitar);
+  estimates.forEach((estimate, index) => {
+    assert.ok(estimate, `string ${index} missing`);
+    assert.ok(Math.abs(estimate.cents - offsets[index]) < 5);
+  });
+});
+
+test("a low E with a weak fundamental and unusually strong harmonics does not light B or high E", () => {
+  const signal = tone(
+    guitar[0],
+    0.2,
+    [0.08, 1, 0.5, 0.35, 0.25, 0.35, 0.1, 0.21, 0.08, 0.05],
+  );
+  const [low, ...others] = detectPolyphonic(signal, rate, guitar);
+  assert.ok(low && Math.abs(low.cents) < 3);
+  assert.ok(others.every((estimate) => estimate === null));
+});

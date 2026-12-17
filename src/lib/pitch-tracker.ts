@@ -10,6 +10,8 @@ export interface PitchTrackerOptions {
   attackConfidence?: number;
   sustainConfidence?: number;
   minimumLevel?: number;
+  /** Require two consecutive measurements within this distance to acquire a pitch. */
+  confirmCents?: number;
 }
 
 /** Confidence hysteresis and logarithmic smoothing, independent of browser/audio APIs. */
@@ -26,12 +28,14 @@ export class PitchTracker {
   private readonly attackConfidence: number;
   private readonly sustainConfidence: number;
   private readonly minimumLevel: number;
+  private readonly confirmCents?: number;
 
   constructor(options: PitchTrackerOptions = {}) {
     this.holdMs = options.holdMs ?? 720;
     this.attackConfidence = options.attackConfidence ?? 0.9;
     this.sustainConfidence = options.sustainConfidence ?? 0.8;
     this.minimumLevel = options.minimumLevel ?? 0.00012;
+    this.confirmCents = options.confirmCents;
   }
 
   reset(): void {
@@ -43,6 +47,12 @@ export class PitchTracker {
     this.lastValidAt = -Infinity;
     this.lastFrameAt = -Infinity;
     this.noiseFloor = 0.00005;
+  }
+
+  recentFrequency(nowMs: number): number | null {
+    return nowMs - this.lastValidAt <= this.holdMs
+      ? (this.last?.frequency ?? null)
+      : null;
   }
 
   update(
@@ -117,25 +127,30 @@ export class PitchTracker {
       level >= this.minimumLevel &&
       estimate.confidence >= required;
     if (accepted) {
+      const confirmation = this.confirmCents;
+      const needsConfirmation =
+        confirmation !== undefined &&
+        (!this.last || age > this.holdMs || distance > confirmation);
       const jump = !!this.last && age <= this.holdMs && distance >= 65;
       // A harmonic can look highly periodic even as the string decays.
       // Confirm a jump except on a clear new attack or after a gap.
       if (
-        jump &&
-        (estimate.confidence < 0.94 ||
-          (this.attackAt <= this.lastValidAt && age < 220)) &&
+        (needsConfirmation ||
+          (jump &&
+            (estimate.confidence < 0.94 ||
+              (this.attackAt <= this.lastValidAt && age < 220)))) &&
         !(
           this.pending &&
           Math.abs(
             1200 * Math.log2(estimate.frequency / this.pending.frequency),
-          ) < 35
+          ) < (confirmation ?? 35)
         )
       ) {
         this.pending = estimate;
         this.previousRaw = null;
       } else {
         let frequency = estimate.frequency;
-        if (continuing && this.last) {
+        if (continuing && this.last && !needsConfirmation) {
           // Median in pitch space rejects isolated spikes. A sustained change
           // gets a faster response than small movements around the centre.
           const last = this.last.frequency;

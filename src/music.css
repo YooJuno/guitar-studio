@@ -30,7 +30,9 @@
 .music-control-line select,
 .music-library-filters select {
   border: 0;
-  background: var(--soft);
+  border-bottom: 1px solid var(--control-border);
+  border-radius: 0;
+  background: transparent;
   height: 44px;
   padding-inline: 10px;
   font-size: 16px;

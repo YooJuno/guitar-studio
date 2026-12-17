@@ -9,6 +9,12 @@ import {
   Volume2,
   Timer,
   Trash2,
+  Music2,
+  Music4,
+  AudioLines,
+  ListStart,
+  Bookmark,
+  TrendingUp,
 } from "lucide-react";
 import { tapTempo } from "./lib/metronome";
 import type { MetronomeConfig, Tick } from "./lib/metronome";
@@ -155,26 +161,29 @@ export default function MetronomeView({
         <div className="panel-tabs" role="group" aria-label="설정 분류">
           {(
             [
-              ["rhythm", "리듬"],
-              ["timer", "타이머"],
-              ["presets", "프리셋"],
+              ["rhythm", "리듬", Music2],
+              ["timer", "타이머", Timer],
+              ["presets", "프리셋", Bookmark],
             ] as const
-          ).map(([id, label]) => (
+          ).map(([id, label, Icon]) => (
             <button
               type="button"
               key={id}
               aria-pressed={panel === id}
               onClick={() => setPanel(id)}
             >
-              {label}
+              <Icon size={16} aria-hidden="true" /> {label}
             </button>
           ))}
         </div>
         <div className="metro-setting-pane" hidden={panel !== "rhythm"}>
-          <div className="form-row">
-            <label>
-              박자
+          <div className="metro-setting-row">
+            <span className="metro-setting-label">
+              <Music2 size={17} aria-hidden="true" /> 박자
+            </span>
+            <div className="metro-meter">
               <select
+                aria-label="박 수"
                 value={c.beats}
                 onChange={(e) =>
                   setConfig({
@@ -185,41 +194,35 @@ export default function MetronomeView({
                   })
                 }
               >
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 12].map((n) => (
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
                   <option key={n} value={n}>
-                    {n} 박
+                    {n}
                   </option>
                 ))}
               </select>
-            </label>
-            <label>
-              박 단위
+              <span aria-hidden="true">/</span>
               <select
+                aria-label="박 단위"
                 value={c.denominator}
                 onChange={(e) => setConfig({ denominator: +e.target.value })}
               >
                 {[4, 8].map((n) => (
                   <option key={n} value={n}>
-                    {n}분음표
+                    {n}
                   </option>
                 ))}
               </select>
-            </label>
-          </div>
-          <div className="metro-subdivision">
-            <div>
-              <span>세분박</span>
-              <label className="metro-swing">
-                스윙
-                <input
-                  type="checkbox"
-                  checked={c.swing}
-                  disabled={c.subdivision !== 2}
-                  onChange={(e) => setConfig({ swing: e.target.checked })}
-                />
-              </label>
             </div>
-            <div className="segmented subdivisions">
+          </div>
+          <div className="metro-setting-row metro-subdivisions">
+            <span className="metro-setting-label">
+              <AudioLines size={17} aria-hidden="true" /> 세분박
+            </span>
+            <div
+              className="segmented subdivisions"
+              role="group"
+              aria-label="세분박"
+            >
               {[1, 2, 3, 4].map((s, i) => (
                 <button
                   type="button"
@@ -234,33 +237,47 @@ export default function MetronomeView({
               ))}
             </div>
           </div>
-          <div className="form-row">
-            <label>
-              클릭 사운드
-              <select
-                value={c.sound}
-                onChange={(e) =>
-                  setConfig({ sound: e.target.value as "wood" | "digital" })
-                }
-              >
-                <option value="wood">Wood</option>
-                <option value="digital">Digital</option>
-              </select>
+          {c.subdivision === 2 && (
+            <label className="metro-setting-row metro-swing">
+              <span className="metro-setting-label">스윙</span>
+              <input
+                type="checkbox"
+                checked={c.swing}
+                onChange={(e) => setConfig({ swing: e.target.checked })}
+              />
             </label>
-            <label>
-              카운트인
-              <select
-                value={c.countIn}
-                onChange={(e) => setConfig({ countIn: +e.target.value })}
-              >
-                <option value="0">없음</option>
-                <option value="1">1마디</option>
-                <option value="2">2마디</option>
-              </select>
-            </label>
-          </div>
-          <label className="volume-row">
-            <Volume2 size={18} />
+          )}
+          <label className="metro-setting-row">
+            <span className="metro-setting-label">
+              <Music4 size={17} aria-hidden="true" /> 클릭음
+            </span>
+            <select
+              value={c.sound}
+              onChange={(e) =>
+                setConfig({ sound: e.target.value as "wood" | "digital" })
+              }
+            >
+              <option value="wood">Wood</option>
+              <option value="digital">Digital</option>
+            </select>
+          </label>
+          <label className="metro-setting-row">
+            <span className="metro-setting-label">
+              <ListStart size={17} aria-hidden="true" /> 카운트인
+            </span>
+            <select
+              value={c.countIn}
+              onChange={(e) => setConfig({ countIn: +e.target.value })}
+            >
+              <option value="0">없음</option>
+              <option value="1">1마디</option>
+              <option value="2">2마디</option>
+            </select>
+          </label>
+          <label className="metro-setting-row volume-row">
+            <span className="metro-setting-label">
+              <Volume2 size={17} aria-hidden="true" /> 음량
+            </span>
             <input
               aria-label="메트로놈 볼륨"
               type="range"
@@ -274,38 +291,39 @@ export default function MetronomeView({
           </label>
         </div>
         <div className="metro-setting-pane" hidden={panel !== "timer"}>
-          <h3>템포 증가</h3>
-          <div className="form-row">
-            <label>
-              간격
-              <select
-                value={c.rampEvery}
-                onChange={(e) => setConfig({ rampEvery: +e.target.value })}
-              >
-                <option value="0">사용 안 함</option>
-                {[2, 4, 8, 16].map((n) => (
-                  <option key={n} value={n}>
-                    {n}마디마다
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              증가량
-              <select
-                value={c.rampBy}
-                onChange={(e) => setConfig({ rampBy: +e.target.value })}
-              >
-                {[1, 2, 3, 5, 10].map((n) => (
-                  <option key={n} value={n}>
-                    +{n} BPM
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <label>
-            <Timer size={15} /> 자동 정지
+          <label className="metro-setting-row">
+            <span className="metro-setting-label">
+              <TrendingUp size={17} aria-hidden="true" /> 템포 증가
+            </span>
+            <select
+              value={c.rampEvery}
+              onChange={(e) => setConfig({ rampEvery: +e.target.value })}
+            >
+              <option value="0">사용 안 함</option>
+              {[2, 4, 8, 16].map((n) => (
+                <option key={n} value={n}>
+                  {n}마디마다
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="metro-setting-row">
+            <span className="metro-setting-label">증가 폭</span>
+            <select
+              value={c.rampBy}
+              onChange={(e) => setConfig({ rampBy: +e.target.value })}
+            >
+              {[1, 2, 3, 5, 10].map((n) => (
+                <option key={n} value={n}>
+                  +{n} BPM
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="metro-setting-row">
+            <span className="metro-setting-label">
+              <Timer size={17} aria-hidden="true" /> 자동 정지
+            </span>
             <select
               value={c.timerMinutes}
               onChange={(e) => setConfig({ timerMinutes: +e.target.value })}

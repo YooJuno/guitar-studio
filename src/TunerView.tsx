@@ -275,21 +275,25 @@ export default function TunerView({
           }
           const current = settings.current;
           if (current.mode === "poly") {
+            if (polyTrackers.current.length !== current.frequencies.length) {
+              polyTrackers.current = current.frequencies.map(
+                () =>
+                  new PitchTracker({
+                    attackConfidence: 0.74,
+                    sustainConfidence: 0.66,
+                    holdMs: 950,
+                    confirmCents: 18,
+                  }),
+              );
+            }
             const estimates = detectPolyphonic(
               frame.samples,
               frame.sampleRate,
               current.frequencies,
+              polyTrackers.current.map((tracker) =>
+                tracker.recentFrequency(now),
+              ),
             );
-            if (polyTrackers.current.length !== estimates.length) {
-              polyTrackers.current = estimates.map(
-                () =>
-                  new PitchTracker({
-                    attackConfidence: 0.7,
-                    sustainConfidence: 0.62,
-                    holdMs: 650,
-                  }),
-              );
-            }
             setPoly(
               estimates.map((estimate, index) => {
                 const tracked = polyTrackers.current[index].update(

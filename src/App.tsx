@@ -12,6 +12,8 @@ import {
   Guitar,
   Grid3X3,
   Music2,
+  BookOpen,
+  FileMusic,
   Timer,
   Code2,
   Play,
@@ -42,8 +44,9 @@ const ScalesView = memo(
   ),
 );
 const JazzView = memo(lazy(() => import("./JazzView")));
+const SolosView = lazy(() => import("./SolosView"));
 
-type Tab = "tuner" | "chords" | "scales" | "jazz" | "metronome";
+type Tab = "tuner" | "chords" | "scales" | "jazz" | "solos" | "metronome";
 interface Preferences {
   tuningId: string;
   customStrings: number[] | null;
@@ -133,18 +136,19 @@ function readLocal(key: string) {
 const nav: {
   id: Tab;
   title: string;
-  english: string;
   icon: typeof AudioLines;
 }[] = [
-  { id: "tuner", title: "튜너", english: "Tuner", icon: AudioLines },
-  { id: "chords", title: "코드", english: "Chords", icon: Guitar },
-  { id: "scales", title: "스케일", english: "Scales", icon: Grid3X3 },
-  { id: "jazz", title: "재즈 악보", english: "Standards", icon: Music2 },
-  { id: "metronome", title: "메트로놈", english: "Metronome", icon: Timer },
+  { id: "tuner", title: "튜너", icon: AudioLines },
+  { id: "chords", title: "코드", icon: Guitar },
+  { id: "scales", title: "스케일", icon: Grid3X3 },
+  { id: "jazz", title: "악보", icon: BookOpen },
+  { id: "metronome", title: "메트로놈", icon: Timer },
 ];
 function getTab(): Tab {
   const hash = location.hash.slice(1);
-  return nav.some((n) => n.id === hash) ? (hash as Tab) : "tuner";
+  return hash === "solos" || nav.some((n) => n.id === hash)
+    ? (hash as Tab)
+    : "tuner";
 }
 function errorText(error: unknown) {
   const code = (error as { code?: string })?.code;
@@ -503,7 +507,8 @@ export default function App() {
     },
     [setMetro],
   );
-  const current = nav.find((n) => n.id === tab)!;
+  const scoreTab = tab === "jazz" || tab === "solos";
+  const current = nav.find((n) => n.id === (scoreTab ? "jazz" : tab))!;
   const musicProps = {
     strings,
     favorites: prefs.favorites,
@@ -529,18 +534,21 @@ export default function App() {
           </a>
           <h1 className="visually-hidden">{current.title}</h1>
           <nav aria-label="도구">
-            {nav.map((n) => (
-              <button
-                key={n.id}
-                className={`nav-item ${tab === n.id ? "selected" : ""}`}
-                aria-current={tab === n.id ? "page" : undefined}
-                onClick={() => navigate(n.id)}
-                title={n.title}
-              >
-                <n.icon size={20} strokeWidth={1.65} />
-                <span>{n.title}</span>
-              </button>
-            ))}
+            {nav.map((n) => {
+              const selected = n.id === "jazz" ? scoreTab : tab === n.id;
+              return (
+                <button
+                  key={n.id}
+                  className={`nav-item ${selected ? "selected" : ""}`}
+                  aria-current={selected ? "page" : undefined}
+                  onClick={() => navigate(n.id)}
+                  title={n.title}
+                >
+                  <n.icon size={20} strokeWidth={1.65} />
+                  <span>{n.title}</span>
+                </button>
+              );
+            })}
           </nav>
           <div className="topbar-actions">
             <a
@@ -777,10 +785,27 @@ export default function App() {
                 </Suspense>
               </div>
             )}
+            {scoreTab && (
+              <nav className="score-nav" aria-label="악보 종류">
+                <a
+                  href="#jazz"
+                  aria-current={tab === "jazz" ? "page" : undefined}
+                >
+                  <FileMusic size={17} aria-hidden="true" /> 재즈
+                </a>
+                <a
+                  href="#solos"
+                  aria-current={tab === "solos" ? "page" : undefined}
+                >
+                  <Guitar size={17} aria-hidden="true" /> 기타 솔로
+                </a>
+              </nav>
+            )}
             <Suspense key={key} fallback={<LoadingTool />}>
               {tab === "chords" && <ChordsView {...musicProps} />}
               {tab === "scales" && <ScalesView {...musicProps} />}
               {tab === "jazz" && <JazzView {...musicProps} />}
+              {tab === "solos" && <SolosView />}
               {tab === "metronome" && (
                 <MetronomeView
                   config={prefs.metronome}
