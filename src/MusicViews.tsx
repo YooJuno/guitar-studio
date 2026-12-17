@@ -100,12 +100,12 @@ function ChordDiagram({
   const spacing = 37;
   return (
     <svg
-      viewBox="0 0 260 273"
+      viewBox="0 25 260 248"
       className="chord-diagram"
       role="img"
       aria-label={`${label}, 낮은 현부터 ${frets.map((f) => (f < 0 ? "뮤트" : f === 0 ? "개방" : `${f}프렛`)).join(", ")}`}
     >
-      <text x="15" y={top + 24} className="diagram-fret">
+      <text x="5" y={top + 24} className="diagram-fret">
         {first}fr
       </text>
       {Array.from({ length: 5 }, (_, i) => (
@@ -146,7 +146,9 @@ function ChordDiagram({
             />
           ) : (
             <g
-              className={(midi + frets[i]) % 12 === root ? "is-root" : undefined}
+              className={
+                (midi + frets[i]) % 12 === root ? "is-root" : undefined
+              }
             >
               <circle
                 className="note-disc"
@@ -339,7 +341,7 @@ export function ChordsView({ strings, favorites, onFavorite }: MusicViewProps) {
                 onClick={() => void listen(frets)}
                 aria-label={`${name} ${arpeggio ? "아르페지오" : "코드"} 듣기`}
               >
-                <Play size={17} /> 듣기
+                <Play size={17} fill="currentColor" /> 듣기
               </button>
               <button
                 type="button"
@@ -495,7 +497,7 @@ export function ScalesView({ strings, favorites, onFavorite }: MusicViewProps) {
                 )
               }
             >
-              <Play size={18} />
+              <Play size={18} fill="currentColor" />
             </button>
             <FavoriteButton
               saved={favorites.includes(favoriteId)}

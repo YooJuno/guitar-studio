@@ -106,7 +106,7 @@
   border-radius: 7px;
   padding: 5px 8px;
   min-height: 42px;
-  background: var(--selected);
+  background: transparent;
 }
 .chord-result-actions {
   display: flex;

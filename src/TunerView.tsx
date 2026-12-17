@@ -15,7 +15,7 @@ import {
   Mic,
   RotateCcw,
   Square,
-  Star,
+  Bookmark,
   Volume2,
   X,
 } from "lucide-react";
@@ -70,6 +70,51 @@ function inputError(error: unknown): string {
     ? error.message
     : "오디오 입력을 시작하지 못했습니다. 연결과 권한을 확인해 주세요.";
 }
+
+// Fixed dial artwork stays out of the audio frame render loop.
+const dial = (
+  <g>
+    {Array.from({ length: 51 }, (_, i) => {
+      const value = (i - 25) * 2;
+      const major = i % 5 === 0;
+      return (
+        <line
+          key={i}
+          transform={`rotate(${value * 1.24} 180 198)`}
+          x1="180"
+          x2="180"
+          y1="32"
+          y2={major ? 55 : 43}
+          stroke={
+            Math.abs(value) <= 4
+              ? "var(--signal)"
+              : major
+                ? "var(--ink)"
+                : "var(--guide)"
+          }
+          strokeWidth={value === 0 ? 3 : major ? 1.8 : 1}
+        />
+      );
+    })}
+    {[-50, -25, 0, 25, 50].map((v) => {
+      const angle = (v * 1.24 * Math.PI) / 180;
+      return (
+        <text
+          key={v}
+          x={180 + 183 * Math.sin(angle)}
+          y={198 - 183 * Math.cos(angle) + 5}
+          textAnchor="middle"
+          fill={v === 0 ? "var(--accent-ink)" : "var(--muted)"}
+          fontSize="15"
+          fontWeight={v === 0 ? 700 : 500}
+        >
+          {v > 0 ? "+" : ""}
+          {v}
+        </text>
+      );
+    })}
+  </g>
+);
 
 export default function TunerView({
   tuningId,
@@ -335,6 +380,71 @@ export default function TunerView({
   return (
     <div className="tuner-view">
       <div className="tuner-toolbar">
+        <div className="tuner-preset-row">
+          <label>
+            <select
+              aria-label="악기 종류"
+              value={group}
+              onChange={(event) => {
+                const first = tunings.find(
+                  (item) =>
+                    `${item.instrument}-${item.strings.length}` ===
+                    event.target.value,
+                )!;
+                onChange({ tuningId: first.id, customStrings: null });
+              }}
+            >
+              {groups.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="tuner-preset-select">
+            <select
+              aria-label="튜닝 프리셋"
+              value={customStrings ? "custom" : tuning.id}
+              onChange={(event) =>
+                onChange({ tuningId: event.target.value, customStrings: null })
+              }
+            >
+              {customStrings && (
+                <option value="custom" disabled>
+                  Custom
+                </option>
+              )}
+              {tunings.some((item) => favorites.includes(item.id)) && (
+                <optgroup label="즐겨찾기">
+                  {tunings
+                    .filter((item) => favorites.includes(item.id))
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        ★ {item.name}
+                      </option>
+                    ))}
+                </optgroup>
+              )}
+              <optgroup label={groups.find((item) => item.id === group)?.name}>
+                {available.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name.replace(/^Bass \d · |^\d-string /, "")}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </label>
+          <button
+            type="button"
+            className={`tuner-favorite icon-button ${favorited ? "is-favorite" : ""}`}
+            aria-label={favorited ? "튜닝 즐겨찾기 해제" : "튜닝 즐겨찾기 추가"}
+            aria-pressed={favorited}
+            onClick={() => onFavorite(tuning.id)}
+          >
+            <Bookmark size={19} fill={favorited ? "currentColor" : "none"} />
+          </button>
+        </div>
+
         <div className="segmented tuner-mode" aria-label="튜닝 모드">
           <button
             type="button"
@@ -354,207 +464,119 @@ export default function TunerView({
             동시
           </button>
         </div>
-        <div className="tuner-actions">
-          <button
-            type="button"
-            className={`button tuner-start ${active || starting ? "secondary" : "primary"}`}
-            onClick={active || starting ? stop : () => void start()}
-            aria-label={
-              active || starting ? "튜너 입력 정지" : "튜너 입력 시작"
-            }
-          >
-            {active || starting ? <Square size={15} /> : <Mic size={16} />}{" "}
-            {starting ? "취소" : active ? "정지" : "시작"}
-          </button>
-          <button
-            type="button"
-            className="icon-button tuner-settings-trigger"
-            title="튜너 설정"
-            aria-label="튜너 설정"
-            onClick={() => settingsDialog.current?.showModal()}
-          >
-            <SlidersHorizontal size={19} />
-          </button>
-        </div>
       </div>
-
-      <div className="tuner-preset-row">
-        <label>
-          악기
-          <select
-            aria-label="악기 종류"
-            value={group}
-            onChange={(event) => {
-              const first = tunings.find(
-                (item) =>
-                  `${item.instrument}-${item.strings.length}` ===
-                  event.target.value,
-              )!;
-              onChange({ tuningId: first.id, customStrings: null });
-            }}
-          >
-            {groups.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="tuner-preset-select">
-          {customStrings ? "튜닝 · 사용자" : "튜닝"}
-          <select
-            aria-label="튜닝 프리셋"
-            value={tuning.id}
-            onChange={(event) =>
-              onChange({ tuningId: event.target.value, customStrings: null })
-            }
-          >
-            {tunings.some((item) => favorites.includes(item.id)) && (
-              <optgroup label="즐겨찾기">
-                {tunings
-                  .filter((item) => favorites.includes(item.id))
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      ★ {item.name}
-                    </option>
-                  ))}
-              </optgroup>
-            )}
-            <optgroup label={groups.find((item) => item.id === group)?.name}>
-              {available.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
-        <button
-          type="button"
-          className={`tuner-favorite icon-button ${favorited ? "is-favorite" : ""}`}
-          aria-label={favorited ? "튜닝 즐겨찾기 해제" : "튜닝 즐겨찾기 추가"}
-          aria-pressed={favorited}
-          onClick={() => onFavorite(tuning.id)}
-        >
-          <Star size={19} fill={favorited ? "currentColor" : "none"} />
-        </button>
-      </div>
-
       <section
         className={`tuner-screen ${active ? "is-listening" : ""}`}
         aria-label={mode === "single" ? "단음 튜너 화면" : "동시 튜너 화면"}
       >
-        <div className="tuner-screen-top">
-          <span
-            className="tuner-listening"
-            aria-label={
-              starting ? "입력 연결 중" : active ? "입력 연결됨" : "입력 대기"
-            }
-            title={
-              starting ? "입력 연결 중" : active ? "입력 연결됨" : "입력 대기"
-            }
-          >
-            <Mic size={16} aria-hidden="true" />
-            <i className={active ? "on" : ""} />
-          </span>
-          {reference !== null && (
-            <span
-              className="tuner-reference-status"
-              aria-label={`${noteName(strings[reference])} 기준음 재생 중`}
-            >
-              <Volume2 size={16} />
-              {noteName(strings[reference])}
-            </span>
-          )}
-        </div>
         {mode === "single" ? (
           <>
-            <div
-              className={`tuner-note-area ${inTune ? "is-tuned" : ""} ${pitch?.held ? "is-held" : ""}`}
-            >
-              {measuredMidi === null || cents === null ? (
-                <span className="tuner-waiting">
-                  {starting ? "연결 중" : active ? "신호 대기" : "입력 대기"}
-                </span>
-              ) : (
-                <>
-                  <div className="tuner-pitch-note">
-                    {noteName(measuredMidi, false)}
-                    <sub>{Math.floor(measuredMidi / 12) - 1}</sub>
-                  </div>
-                  <div className="tuner-cents">
-                    {pitch?.held ? (
-                      <span
-                        className="tuner-held-label"
-                        title="신호가 약해 마지막 측정값을 잠시 유지합니다. 현재 튜닝 판정이 아닙니다."
-                      >
-                        마지막 측정
-                      </span>
-                    ) : inTune ? (
-                      <Check size={18} aria-label="정음" />
-                    ) : cents < 0 ? (
-                      <ArrowUp size={18} aria-label="높이기" />
-                    ) : (
-                      <ArrowDown size={18} aria-label="낮추기" />
-                    )}
-                    <span>{signed(cents)} ¢</span>
-                  </div>
-                </>
-              )}
-            </div>
-            <div
-              className={`tuner-gauge ${pitch?.held ? "is-held" : ""}`}
-              aria-label={
-                cents === null
-                  ? "측정값 없음"
-                  : `${pitch?.held ? "마지막 측정 " : ""}${signed(cents)} 센트`
-              }
-            >
-              <div className="tuner-gauge-zone" />
-              {Array.from({ length: 21 }, (_, index) => (
-                <i
-                  key={index}
-                  className={index % 5 === 0 ? "major" : ""}
-                  style={{ left: `${index * 5}%` }}
-                />
-              ))}
+            <div className="tuner-dial">
+              <svg
+                viewBox="0 0 360 215"
+                role="img"
+                aria-label={
+                  cents === null
+                    ? "측정값 없음"
+                    : `${pitch?.held ? "마지막 측정 " : ""}${signed(cents)} 센트`
+                }
+              >
+                {dial}
+                {cents !== null && (
+                  <g
+                    className="tuner-needle"
+                    style={{
+                      transform: `rotate(${clamp(cents, -50, 50) * 1.24}deg)`,
+                    }}
+                    fill={
+                      pitch?.held
+                        ? "var(--guide)"
+                        : inTune
+                          ? "var(--action)"
+                          : "var(--signal)"
+                    }
+                  >
+                    <path d="M175 25h10l-3 10-1 40h-2l-1-40Z" />
+                  </g>
+                )}
+              </svg>
               <div
-                className="tuner-gauge-needle"
-                style={{
-                  left: `${50 + clamp(cents ?? 0, -50, 50)}%`,
-                  opacity: cents === null ? 0 : pitch?.held ? 0.4 : 1,
-                }}
-              />
-              <div className="tuner-gauge-labels">
-                <span>−50</span>
-                <span>0</span>
-                <span>+50</span>
+                className={`tuner-note-area ${inTune ? "is-tuned" : ""} ${pitch?.held ? "is-held" : ""}`}
+              >
+                {measuredMidi === null || cents === null ? (
+                  <>
+                    {target === "auto" ? (
+                      <svg
+                        className="tuner-fork"
+                        viewBox="0 0 100 80"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M38 8v28a12 12 0 0 0 24 0V8M50 48v22"
+                          strokeWidth="5"
+                        />
+                        <circle cx="50" cy="70" r="4" fill="currentColor" />
+                        <path
+                          d="M27 13q-4 10 0 20m46-20q4 10 0 20M18 8q-7 15 0 30M82 8q7 15 0 30"
+                          strokeWidth="2.5"
+                          stroke="var(--signal)"
+                        />
+                      </svg>
+                    ) : (
+                      <div className="tuner-pitch-note target-preview">
+                        {noteName(strings[targetIndex], false)}
+                        <sub>{Math.floor(strings[targetIndex] / 12) - 1}</sub>
+                      </div>
+                    )}
+                    <span className="tuner-waiting">
+                      {starting
+                        ? "연결 중"
+                        : active
+                          ? "신호 대기"
+                          : target === "auto"
+                            ? `A4 · ${a4} Hz`
+                            : `기준음 · ${targetFrequency.toFixed(2)} Hz`}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <div className="tuner-pitch-note">
+                      {noteName(measuredMidi, false)}
+                      <sub>{Math.floor(measuredMidi / 12) - 1}</sub>
+                    </div>
+                    <div className="tuner-cents">
+                      {pitch?.held ? (
+                        <span
+                          className="tuner-held-label"
+                          title="신호가 약해 마지막 측정값을 잠시 유지합니다. 현재 튜닝 판정이 아닙니다."
+                        >
+                          마지막 측정
+                        </span>
+                      ) : inTune ? (
+                        <Check size={18} aria-label="정음" />
+                      ) : cents < 0 ? (
+                        <ArrowUp size={18} aria-label="높이기" />
+                      ) : (
+                        <ArrowDown size={18} aria-label="낮추기" />
+                      )}
+                      <span>{signed(cents)} ¢</span>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
             <div className="tuner-measurements">
-              <div className="tuner-readout">
-                <span>{pitch?.held ? "마지막" : "측정"}</span>
-                <b>{pitch ? `${pitch.frequency.toFixed(2)} Hz` : "—"}</b>
-              </div>
-              <div className="tuner-target-readout">
-                <div className="tuner-readout">
-                  <span>기준</span>
-                  <b>
-                    {target === "auto" && !pitch
-                      ? "자동"
-                      : `${targetNote} · ${targetFrequency.toFixed(2)} Hz`}
-                  </b>
-                </div>
-                <button
-                  type="button"
-                  className="icon-button tuner-reference"
-                  title={`${targetNote} 기준음`}
-                  aria-label={`${targetNote} 기준음 듣기`}
-                  onClick={() => void sound(targetIndex)}
-                >
-                  <Volume2 size={15} />
-                </button>
-              </div>
+              {pitch && (
+                <>
+                  <span>{pitch.frequency.toFixed(2)} Hz</span>
+                  <span>
+                    기준 {targetNote} · {targetFrequency.toFixed(2)} Hz
+                  </span>
+                </>
+              )}
             </div>
           </>
         ) : (
@@ -615,7 +637,7 @@ export default function TunerView({
                       aria-label={`${strings.length - index}번 현 ${noteName(midi)} 기준음 듣기`}
                       onClick={() => void sound(index)}
                     >
-                      <Volume2 size={13} />
+                      <Volume2 size={16} />
                     </button>
                   </div>
                 );
@@ -641,7 +663,13 @@ export default function TunerView({
           {strings.map((midi, index) => (
             <button
               type="button"
-              className={target === index ? "selected" : ""}
+              className={
+                target === index
+                  ? "selected"
+                  : pitch && target === "auto" && targetIndex === index
+                    ? "detected"
+                    : ""
+              }
               key={index}
               onClick={() => {
                 setTarget(index);
@@ -650,36 +678,85 @@ export default function TunerView({
               aria-label={`${strings.length - index}번 현 ${noteName(midi)} 선택`}
             >
               <small>{strings.length - index}</small>
-              {noteName(midi)}
+              <span>
+                {noteName(midi, false)}
+                <sub>{Math.floor(midi / 12) - 1}</sub>
+              </span>
             </button>
           ))}
         </div>
       )}
 
-      <div className={`tuner-level-row ${clipping ? "is-clipping" : ""}`}>
-        <Mic size={16} aria-hidden="true" />
-        <div
-          className="tuner-level-meter"
-          role="meter"
-          aria-label="입력 레벨"
-          aria-valuemin={-80}
-          aria-valuemax={0}
-          aria-valuenow={
-            level > 0 ? Math.max(-80, Math.round(20 * Math.log10(level))) : -80
-          }
+      <div className="tuner-actions">
+        <button
+          type="button"
+          className="icon-button tuner-settings-trigger"
+          title="튜너 설정"
+          aria-label="튜너 설정"
+          onClick={() => settingsDialog.current?.showModal()}
         >
-          <i style={{ width: `${meter}%` }} />
-          <b />
-        </div>
-        <span title={clipping ? "입력 게인을 낮추세요" : "입력 레벨"}>
-          {clipping
-            ? "CLIP"
-            : active
-              ? level > 0
-                ? `${Math.max(-80, Math.round(20 * Math.log10(level)))} dBFS`
-                : "−∞ dBFS"
-              : null}
-        </span>
+          <SlidersHorizontal size={19} />
+        </button>
+        <button
+          type="button"
+          className={`button tuner-start ${active || starting ? "secondary" : "primary"}`}
+          onClick={active || starting ? stop : () => void start()}
+          aria-label={active || starting ? "튜너 입력 정지" : "튜너 입력 시작"}
+        >
+          {active || starting ? <Square size={15} /> : <Mic size={16} />}{" "}
+          {starting ? "취소" : active ? "정지" : "시작"}
+        </button>
+        {mode === "single" ? (
+          <button
+            type="button"
+            className="icon-button tuner-reference"
+            title={`${targetNote} 기준음`}
+            data-playing={reference !== null}
+            aria-label={`${targetNote} 기준음 듣기`}
+            onClick={() => void sound(targetIndex)}
+          >
+            <Volume2 size={21} />
+          </button>
+        ) : (
+          <span />
+        )}
+      </div>
+      <div className="tuner-feedback">
+        {reference !== null ? (
+          <span className="tuner-reference-status" role="status">
+            <Volume2 size={16} />
+            {noteName(strings[reference])} ·{" "}
+            {frequencies[reference]?.toFixed(2)} Hz
+          </span>
+        ) : (
+          active && (
+            <div className={`tuner-level-row ${clipping ? "is-clipping" : ""}`}>
+              <Mic size={16} aria-hidden="true" />
+              <div
+                className="tuner-level-meter"
+                role="meter"
+                aria-label="입력 레벨"
+                aria-valuemin={-80}
+                aria-valuemax={0}
+                aria-valuenow={
+                  level > 0
+                    ? Math.max(-80, Math.round(20 * Math.log10(level)))
+                    : -80
+                }
+              >
+                <i style={{ width: `${meter}%` }} />
+                <b />
+              </div>
+              <span title={clipping ? "입력 게인을 낮추세요" : "입력 레벨"}>
+                {clipping
+                  ? "CLIP"
+                  : level > 0
+                    ? `${Math.max(-80, Math.round(20 * Math.log10(level)))} dBFS`
+                    : "−∞ dBFS"}
+              </span>
+            </div>
+          )
+        )}
       </div>
       {error && (
         <div className="tuner-error" role="alert">

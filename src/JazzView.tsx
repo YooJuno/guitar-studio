@@ -201,9 +201,6 @@ export default function JazzView({
         }}
         className={`card music-library ${libraryOpen ? "library-open" : ""}`}
       >
-        <div className="section-heading music-library-heading">
-          <h3>레퍼토리</h3>
-        </div>
         <div className="music-library-toolbar">
           <button
             type="button"
@@ -215,8 +212,7 @@ export default function JazzView({
             title={`곡 선택 · ${selected.composer}`}
             onClick={() => setLibraryOpen((open) => !open)}
           >
-            <FileMusic size={18} />
-            <strong>{selected.title}</strong>
+            <strong className="music-song-title">{selected.title}</strong>
             <ChevronDown size={17} />
           </button>
           <FavoriteButton

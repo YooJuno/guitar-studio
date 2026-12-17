@@ -1,146 +1,86 @@
 .tuner-view {
-  max-width: 1080px;
+  max-width: 760px;
   margin: auto;
-  color: var(--ink);
   font-variant-numeric: tabular-nums;
+  --dial-width: min(100%, 62dvh, 560px);
+  --spacing: clamp(12px, 3dvh, 32px);
 }
-.tuner-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  margin-bottom: 10px;
-}
-.tuner-mode {
-  display: flex;
-  background: var(--soft);
-  padding: 4px;
-  border-radius: 9px;
-  gap: 3px;
-}
-.tuner-mode button {
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  padding: 10px 16px;
-  border-radius: 6px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.tuner-mode button.active {
-  color: var(--ink);
-  background: var(--paper);
-  box-shadow: 0 1px 4px var(--shadow);
-}
+.tuner-toolbar,
 .tuner-preset-row {
   display: flex;
-  align-items: end;
+  align-items: center;
   gap: 12px;
-  margin-bottom: 18px;
 }
-.tuner-view label {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 500;
+.tuner-toolbar {
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.tuner-preset-row {
   min-width: 0;
 }
-.tuner-view select,
-.tuner-view input[type="number"] {
-  box-sizing: border-box;
-  height: 44px;
+.tuner-preset-row label {
   min-width: 0;
-  width: 100%;
-  border: 1px solid var(--control-border);
-  border-radius: 7px;
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  font-size: 16px;
-  padding: 0 11px;
-  outline: none;
 }
-.tuner-view select:focus-visible,
-.tuner-view input:focus-visible,
-.tuner-view button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
-}
-.tuner-preset-row > label:first-child {
-  width: 175px;
+.tuner-preset-row label:first-child {
   flex-shrink: 0;
+}
+.tuner-preset-row select {
+  margin: 0;
+  border: none;
+  padding: 0 5px;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
 }
 .tuner-preset-select {
-  flex: 1;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
 }
 .tuner-favorite {
+  flex: none;
   width: 44px;
   height: 44px;
-  flex-shrink: 0;
-  border: 1px solid var(--control-border);
-  border-radius: 7px;
-  display: grid;
-  place-items: center;
-  background: var(--paper);
-  color: var(--muted);
-  cursor: pointer;
 }
-.tuner-favorite.is-favorite {
-  color: var(--accent-ink);
-  background: var(--selected);
+.tuner-favorite.is-favorite,
+.tuner-reference[data-playing="true"] {
+  color: var(--action);
 }
 .tuner-screen {
+  margin: var(--spacing) auto 0;
+}
+.tuner-dial {
   position: relative;
-  background: var(--paper);
-  color: var(--ink);
-  border: 1px solid var(--border);
-  border-radius: 13px;
-  padding: 18px 25px 22px;
-  overflow: hidden;
+  margin: auto;
+  width: var(--dial-width);
 }
-.tuner-screen-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  min-height: 20px;
-  gap: 12px;
-  color: var(--muted);
+.tuner-dial > svg {
+  display: block;
+  width: 100%;
 }
-.tuner-listening,
-.tuner-reference-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-}
-.tuner-listening i {
-  width: 6px;
-  height: 6px;
-  background: var(--guide);
-  border-radius: 50%;
-}
-.tuner-listening i.on {
-  background: var(--action);
-  box-shadow: 0 0 0 3px var(--selected);
+.tuner-needle {
+  transform-origin: 180px 198px;
+  transition: transform 0.1s ease-out;
 }
 .tuner-note-area {
+  position: absolute;
+  inset: 40% 0 0;
   display: grid;
   align-content: center;
-  text-align: center;
-  min-height: 142px;
-  padding-bottom: 10px;
+  justify-items: center;
+  gap: 4px;
+}
+.tuner-fork {
+  height: clamp(52px, 10dvh, 90px);
 }
 .tuner-waiting {
-  font-size: 22px;
+  font-size: 16px;
   font-weight: 550;
   color: var(--muted);
 }
 .tuner-pitch-note {
-  font-size: clamp(52px, 8vw, 80px);
+  font-size: clamp(52px, min(19vw, 12dvh), 96px);
   line-height: 1.04;
   font-weight: 650;
   letter-spacing: -0.035em;
@@ -176,178 +116,107 @@
 .tuner-note-area.is-tuned .tuner-cents {
   color: var(--accent-ink);
 }
-.tuner-gauge {
-  position: relative;
-  width: min(86%, 660px);
-  height: 47px;
-  margin: 0 auto 8px;
-  border-top: 1px solid var(--guide);
-}
-.tuner-gauge > i {
-  position: absolute;
-  top: 0;
-  width: 1px;
-  height: 6px;
-  background: var(--guide);
-}
-.tuner-gauge > i.major {
-  height: 11px;
-  background: var(--guide);
-}
-.tuner-gauge-zone {
-  position: absolute;
-  left: 46%;
-  width: 8%;
-  height: 17px;
-  top: -8px;
-  background: var(--selected);
-  border-radius: 4px;
-  border-left: 1px solid var(--accent);
-  border-right: 1px solid var(--accent);
-}
-.tuner-gauge-needle {
-  position: absolute;
-  top: -9px;
-  width: 2px;
-  height: 26px;
-  background: var(--action);
-  transform: translateX(-50%);
-  transition: left 0.12s ease-out;
-}
-.tuner-gauge-needle:before {
-  content: "";
-  position: absolute;
-  left: -3px;
-  top: -5px;
-  border-top: 5px solid var(--action);
-  border-left: 4px solid transparent;
-  border-right: 4px solid transparent;
-}
-.tuner-gauge.is-held .tuner-gauge-needle {
-  background: var(--guide);
-}
-.tuner-gauge.is-held .tuner-gauge-needle:before {
-  border-top-color: var(--guide);
-}
-.tuner-gauge-labels {
-  position: absolute;
-  top: 24px;
-  left: -12px;
-  right: -12px;
-  display: flex;
-  justify-content: space-between;
-  color: var(--muted);
-  font-size: 14px;
-}
-.tuner-gauge-labels > span:nth-child(2) {
-  color: var(--ink);
-  font-weight: 650;
+
+.target-preview {
+  color: var(--action);
 }
 .tuner-measurements {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: min(100%, 570px);
-  margin: 0 auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-.tuner-readout {
-  display: grid;
-  align-content: center;
-  gap: 2px;
-  min-width: 0;
-  font-size: 14px;
-  color: var(--muted);
-}
-.tuner-readout b {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-}
-.tuner-target-readout {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding-inline-start: 12px;
-  border-inline-start: 1px solid var(--border);
-}
-.tuner-reference {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
-}
-.tuner-string-picker {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin: 14px 0 23px;
+  height: 30px;
+  gap: 16px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.tuner-measurements span + span {
+  padding-left: 16px;
+  border-left: 1px solid var(--control-border);
+}
+.tuner-string-picker {
+  display: grid;
+  grid-template-columns: repeat(var(--targets), minmax(0, 1fr));
+  width: min(100%, 550px);
+  margin: 0 auto;
+  gap: 4px;
 }
 .tuner-string-picker button {
   display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 38px;
-  border: 1px solid transparent;
-  padding: 7px 10px;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 14px;
-  cursor: pointer;
-  line-height: 1.2;
-}
-.tuner-string-picker button.selected {
-  border-color: var(--control-border);
-  background: var(--selected);
-  color: var(--accent-ink);
-}
-.tuner-string-picker button small {
-  font-size: 14px;
-  color: var(--muted);
-}
-.tuner-input-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 94px;
-  gap: 12px;
-  align-items: end;
-}
-.tuner-channel-select {
-  width: 110px;
-  min-width: 0;
-}
-.tuner-start {
-  min-width: 112px;
-  height: 44px;
-  display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: center;
-  gap: 8px;
+  align-items: center;
+  min-height: 60px;
+  padding: 4px 0;
+  gap: 3px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 4px;
+  line-height: 1.25;
   white-space: nowrap;
+}
+.tuner-string-picker button span {
+  font-size: 21px;
+}
+.tuner-string-picker small {
   font-size: 14px;
-}
-.tuner-start.primary {
-  border: 1px solid var(--action);
-  color: var(--paper);
-  background: var(--action);
-  border-radius: 7px;
-}
-.tuner-start.primary:hover {
-  background: var(--action-hover);
-}
-.tuner-start.secondary {
-  border: 1px solid var(--control-border);
-  background: var(--paper);
-  border-radius: 7px;
+  font-weight: 450;
   color: var(--muted);
+}
+.tuner-string-picker sub {
+  font-size: 0.65em;
+  vertical-align: baseline;
+  margin-left: 1px;
+}
+.tuner-string-picker button:hover {
+  background: var(--soft);
+}
+.tuner-string-picker .selected {
+  background: var(--soft);
+  color: var(--ink);
+  box-shadow: inset 0 -3px var(--signal);
+}
+.tuner-string-picker .detected {
+  box-shadow: inset 0 -3px var(--signal);
+}
+.tuner-actions {
+  display: grid;
+  grid-template-columns: 44px minmax(120px, 184px) 44px;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin-top: var(--spacing);
+}
+.tuner-actions .icon-button {
+  width: 44px;
+  height: 44px;
+}
+.tuner-actions .tuner-start {
+  min-height: 50px;
+  font-size: 16px;
+  font-weight: 620;
+}
+.tuner-start svg {
+  width: 19px;
+  height: 19px;
+}
+.tuner-feedback {
+  min-height: 32px;
+  margin: 10px auto 0;
+  width: min(100%, 340px);
+  text-align: center;
+}
+.tuner-reference-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
 }
 .tuner-level-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 16px;
+  margin-top: 0;
   color: var(--muted);
   font-size: 14px;
   min-height: 20px;
@@ -397,17 +266,6 @@
   font-size: 14px;
   line-height: 1.6;
   border-radius: 0 6px 6px 0;
-}
-.tuner-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.tuner-settings-trigger {
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--control-border);
-  background: var(--paper);
 }
 .tuner-settings {
   width: min(470px, calc(100% - 24px));
@@ -501,15 +359,17 @@
   color: var(--action);
 }
 .tuner-poly-area {
-  padding: 13px 0 0;
+  position: relative;
+  padding: 12px 0 0;
   min-height: 267px;
 }
 .tuner-poly-heading {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% - 8px);
   text-align: right;
-  min-height: 19px;
   font-size: 14px;
   color: var(--muted);
-  margin-bottom: 14px;
 }
 .tuner-poly-grid {
   display: grid;
@@ -548,7 +408,7 @@
   color: var(--muted);
 }
 .tuner-mini-gauge {
-  height: 70px;
+  height: clamp(64px, 15dvh, 162px);
   width: 22px;
   position: relative;
   margin: 15px 0;
@@ -590,7 +450,7 @@
   transition: bottom 0.12s ease-out;
 }
 .tuner-poly-string.is-tuned .tuner-mini-gauge > i {
-  background: var(--action);
+  background: var(--signal);
 }
 .tuner-poly-string.is-tuned > b,
 .tuner-poly-string.is-tuned .tuner-string-cents {
@@ -608,7 +468,8 @@
   color: var(--muted);
   margin-top: 8px;
   text-align: center;
-  min-height: 35px;
+  min-height: 38px;
+  word-break: keep-all;
 }
 .tuner-poly-string.has-signal:not(.is-tuned) > b {
   color: var(--ink);
@@ -622,186 +483,164 @@
   display: grid;
   place-items: center;
   min-width: 36px;
-  min-height: 36px;
+  min-height: 44px;
   border: 0;
   background: transparent;
   color: var(--muted);
   padding: 8px;
   cursor: pointer;
 }
+.tuner-string-picker:has(.detected) .selected {
+  box-shadow: none;
+}
 .tuner-poly-reference:hover {
   color: var(--action-hover);
 }
-@media (prefers-reduced-motion: reduce) {
-  .tuner-gauge-needle,
-  .tuner-mini-gauge > i,
-  .tuner-level-meter > i {
-    transition: none;
-  }
+.tuner-input-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 94px;
+  gap: 12px;
+  align-items: end;
+}
+
+.tuner-settings label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.tuner-settings label select,
+.tuner-calibration input[type="number"] {
+  margin-top: 0;
+}
+.tuner-settings select {
+  padding-inline: 6px;
 }
 @media (max-width: 680px) {
+  .tuner-view {
+    --dial-width: min(100%, 53dvh);
+    --spacing: clamp(10px, 3dvh, 32px);
+  }
   .tuner-toolbar {
-    justify-content: space-between;
-    margin-bottom: 12px;
-    gap: 10px;
-  }
-  .tuner-mode button {
-    padding: 9px 10px;
-    font-size: 14px;
-  }
-  .tuner-start {
-    min-width: 79px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    min-height: 44px;
-    padding: 8px 13px;
-    font-size: 14px;
-  }
-  .tuner-preset-row {
-    gap: 9px;
-  }
-  .tuner-preset-row > label:first-child {
-    width: 132px;
-  }
-  .tuner-view select {
-    padding: 0 8px;
+    flex-direction: column;
+    gap: clamp(6px, 2dvh, 16px);
+    padding: 0;
+    border: 0;
   }
   .tuner-screen {
-    padding: 12px 14px 14px;
-    border-radius: 10px;
-  }
-  .tuner-note-area {
-    min-height: 116px;
-  }
-  .tuner-pitch-note {
-    font-size: 64px;
-  }
-  .tuner-gauge {
-    width: 88%;
-  }
-  .tuner-string-picker {
-    gap: 3px;
-    margin-bottom: 10px;
-  }
-  .tuner-string-picker button {
-    padding: 6px;
-  }
-  .tuner-input-fields {
-    grid-template-columns: minmax(0, 1fr) 94px;
-    gap: 10px;
-  }
-  .tuner-channel-select {
-    width: auto;
-  }
-  .tuner-level-row {
-    margin-top: 8px;
-    gap: 9px;
-  }
-  .tuner-poly-grid {
-    gap: 1px;
-  }
-  .tuner-poly-string > b {
-    font-size: 26px;
-  }
-  .tuner-custom-strings {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-  }
-}
-@media (max-width: 380px) {
-  .tuner-preset-row > label:first-child {
-    width: clamp(98px, 32vw, 118px);
+    margin-top: clamp(14px, 5dvh, 48px);
   }
   .tuner-preset-row {
-    gap: 7px;
+    width: 100%;
+    justify-content: center;
+    gap: 5px;
   }
-  .tuner-favorite {
-    width: 40px;
-  }
-  .tuner-pitch-note {
-    font-size: 58px;
-  }
-  .tuner-measurements {
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-  }
-  .tuner-target-readout {
-    padding-inline-start: 8px;
+  .tuner-preset-select {
+    padding-left: 6px;
   }
   .tuner-mode button {
-    padding: 8px;
+    padding-inline: 22px;
+  }
+  .tuner-string-picker {
+    gap: 1px;
+  }
+  .tuner-string-picker button span {
+    font-size: clamp(16px, 5vw, 20px);
+  }
+  .tuner-poly-grid {
+    grid-template-columns: repeat(var(--strings), minmax(0, 1fr));
+    gap: 0;
+  }
+  .tuner-poly-reference {
+    min-width: 30px;
+    padding: 4px;
+  }
+  .tuner-poly-string > b {
+    font-size: clamp(16px, 5vw, 24px);
+    white-space: nowrap;
+  }
+  .tuner-poly-string > b sub {
+    font-size: 12px;
   }
   .tuner-custom-strings {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-
-.tuner-view label > select,
-.tuner-view label input[type="number"] {
-  margin-top: 0;
-}
-@media (max-width: 680px) {
-  .tuner-preset-row {
-    margin-bottom: 9px;
-  }
-  .tuner-string-picker {
-    display: grid;
-    grid-template-columns: repeat(var(--targets), minmax(0, 1fr));
-    margin-block: 8px;
-  }
-  .tuner-string-picker button {
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    min-height: 43px;
-    padding: 3px 0;
-    white-space: nowrap;
-  }
-  .tuner-poly-grid {
-    grid-template-columns: repeat(var(--strings), minmax(0, 1fr));
-  }
-  .tuner-poly-string > b {
-    font-size: clamp(17px, 4.3vw, 24px);
-    white-space: nowrap;
-  }
-  .tuner-poly-reference {
-    min-width: 28px;
-    padding-inline: 3px;
-  }
-}
-@media (max-height: 630px) and (max-width: 680px) {
-  .tuner-view label {
-    gap: 4px;
-  }
-  .tuner-toolbar {
-    margin-bottom: 8px;
+@media (max-height: 660px) {
+  .tuner-view {
+    --dial-width: min(100%, 47dvh);
+    --spacing: 10px;
   }
   .tuner-screen {
-    padding: 9px 10px 10px;
+    margin-top: 10px;
   }
-  .tuner-note-area {
-    min-height: 98px;
-    padding-bottom: 8px;
+  .tuner-toolbar {
+    gap: 4px;
+  }
+  .tuner-fork {
+    height: 48px;
   }
   .tuner-pitch-note {
-    font-size: 54px;
+    font-size: 48px;
   }
-  .tuner-gauge {
-    height: 39px;
-    margin-bottom: 2px;
+  .tuner-cents {
+    min-height: 22px;
+    font-size: 16px;
   }
-  .tuner-gauge-labels {
-    top: 20px;
+  .tuner-string-picker button {
+    min-height: 48px;
   }
   .tuner-measurements {
-    padding-top: 5px;
+    height: 24px;
   }
-  .tuner-poly-area {
-    min-height: 210px;
+  .tuner-feedback {
+    min-height: 22px;
+    margin-top: 6px;
   }
   .tuner-mini-gauge {
-    height: 53px;
+    height: 60px;
+    margin-block: 7px;
+  }
+  .tuner-poly-area {
+    min-height: 0;
+    padding: 0;
+  }
+  .tuner-poly-heading {
+    bottom: 100%;
+  }
+}
+@media (max-width: 360px) {
+  .tuner-string-picker button {
+    font-size: 13px;
+  }
+  .tuner-measurements {
+    gap: 6px;
+  }
+  .tuner-measurements span + span {
+    padding-left: 6px;
+  }
+  .tuner-preset-row select {
+    padding-inline: 0;
+  }
+}
+
+@media (min-width: 681px) {
+  .tuner-poly-area {
+    padding-top: 26px;
+  }
+  .tuner-poly-heading {
+    bottom: auto;
+    top: 0;
+  }
+}
+@media (max-width: 680px) and (max-height: 720px) {
+  .tuner-screen:has(.tuner-poly-area) {
+    margin-top: 14px;
+  }
+  .tuner-mini-gauge {
+    height: clamp(50px, calc(28dvh - 106px), 96px);
     margin-block: 8px;
+  }
+  .tuner-poly-heading {
+    bottom: calc(100% + 4px);
   }
 }

@@ -441,12 +441,15 @@ export default function App() {
         setToast("메트로놈 소리를 시작하지 못했습니다. 다시 눌러 주세요.");
       });
   }, [metro, stopMetro]);
-  const onPlaybackActive = useCallback((active: boolean) => {
-    if (active) {
-      stopMetro();
-      stopNotes();
-    }
-  }, [stopMetro]);
+  const onPlaybackActive = useCallback(
+    (active: boolean) => {
+      if (active) {
+        stopMetro();
+        stopNotes();
+      }
+    },
+    [stopMetro],
+  );
   useEffect(() => {
     function keyboard(e: KeyboardEvent) {
       if (
@@ -511,38 +514,37 @@ export default function App() {
 
   return (
     <div className="studio-shell">
-      <aside className="sidebar">
-        <a
-          className="brand"
-          href="#tuner"
-          onClick={() => navigate("tuner")}
-          aria-label="Juno Studio 홈"
-        >
-          <span className="brand-mark">
-            <AudioLines size={23} strokeWidth={2.3} />
-          </span>
-          <span>
-            juno<span className="brand-light">studio</span>
-          </span>
-        </a>
-        <nav aria-label="도구">
-          {nav.map((n) => (
-            <button
-              key={n.id}
-              className={`nav-item ${tab === n.id ? "selected" : ""}`}
-              aria-current={tab === n.id ? "page" : undefined}
-              onClick={() => navigate(n.id)}
-              title={n.title}
-            >
-              <n.icon size={20} strokeWidth={1.65} />
-              <span>{n.title}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="sidebar-links">
+      <div className="main-shell">
+        <header className="topbar">
+          <a
+            className="brand"
+            href="#tuner"
+            onClick={() => navigate("tuner")}
+            aria-label="Juno Studio 홈"
+          >
+            <img src="/favicon.svg" alt="" width="28" height="28" />
+            <span>
+              Juno <span className="brand-light">Studio</span>
+            </span>
+          </a>
+          <h1 className="visually-hidden">{current.title}</h1>
+          <nav aria-label="도구">
+            {nav.map((n) => (
+              <button
+                key={n.id}
+                className={`nav-item ${tab === n.id ? "selected" : ""}`}
+                aria-current={tab === n.id ? "page" : undefined}
+                onClick={() => navigate(n.id)}
+                title={n.title}
+              >
+                <n.icon size={20} strokeWidth={1.65} />
+                <span>{n.title}</span>
+              </button>
+            ))}
+          </nav>
+          <div className="topbar-actions">
             <a
-              className="icon-button"
+              className="icon-button source-link"
               href="https://github.com/YooJuno/guitar-studio"
               target="_blank"
               rel="noreferrer"
@@ -551,13 +553,6 @@ export default function App() {
             >
               <Code2 size={18} />
             </a>
-          </div>
-        </div>
-      </aside>
-      <div className="main-shell">
-        <header className="topbar">
-          <div className="tool-heading">
-            <h1>{current.title}</h1>
             {(tab === "chords" || tab === "scales") && (
               <button
                 className="tuning-chip"
@@ -571,8 +566,6 @@ export default function App() {
                 </span>
               </button>
             )}
-          </div>
-          <div className="topbar-actions">
             {tunerActive && tab !== "tuner" && (
               <button
                 className="tuner-live-stop"
@@ -588,6 +581,7 @@ export default function App() {
             )}
             <button
               type="button"
+              hidden={sync === "local"}
               className={`sync-state ${sync === "offline" ? "warning" : ""}`}
               disabled={sync !== "offline"}
               onClick={() => setRetryLoad((n) => n + 1)}
@@ -727,7 +721,11 @@ export default function App() {
                 }
               />
             ) : (
-              <button className="google-login" onClick={login}>
+              <button
+                className="google-login"
+                aria-label="Google 로그인"
+                onClick={login}
+              >
                 <svg
                   width="16"
                   height="16"

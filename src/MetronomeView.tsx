@@ -58,6 +58,7 @@ export default function MetronomeView({
           <div>
             <input
               aria-label="BPM"
+              onFocus={(e) => e.currentTarget.select()}
               type="number"
               min="20"
               max="300"
@@ -104,7 +105,6 @@ export default function MetronomeView({
               }}
             >
               {i + 1}
-              <span>{["−", "•", "▲"][c.accents[i] ?? 1]}</span>
             </button>
           ))}
         </div>
@@ -138,9 +138,15 @@ export default function MetronomeView({
           </button>
           {playing && (
             <span className="metro-status">
-              {tick
-                ? `${tick.countIn ? "카운트인" : `${tick.bar}마디`} · ${tick.bpm}`
-                : "오디오 준비 중"}
+              {tick ? (
+                <>
+                  {" "}
+                  {tick.countIn ? "카운트인" : `${tick.bar}마디`}{" "}
+                  {tick.bpm !== c.bpm && <span>{tick.bpm} BPM</span>}{" "}
+                </>
+              ) : (
+                "준비 중"
+              )}
             </span>
           )}
         </div>
