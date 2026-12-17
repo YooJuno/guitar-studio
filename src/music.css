@@ -402,29 +402,7 @@
   letter-spacing: -0.035em;
 }
 .music-sheet {
-  border-block: 1px solid var(--border);
-}
-.music-sheet-toggle {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-height: 54px;
-  padding: 6px 2px;
-  text-align: left;
-  font-size: 16px;
-  font-weight: 600;
-}
-.music-sheet-toggle:hover {
-  color: var(--accent-ink);
-}
-.music-sheet-toggle span {
-  flex: 1;
-}
-.music-sheet-toggle[aria-expanded="true"] > svg:last-child {
-  transform: rotate(180deg);
-}
-.music-sheet-content {
+  border-top: 1px solid var(--border);
   padding-bottom: 14px;
 }
 .music-score-toolbar {
