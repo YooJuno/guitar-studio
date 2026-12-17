@@ -152,19 +152,23 @@ interface SpectralPeak {
 function spectralPeaks(
   samples: Float32Array,
   sampleRate: number,
+  soloLevel?: ReturnType<typeof signalLevel>,
 ): SpectralPeak[] {
   let size = 1;
   while (size * 2 <= Math.min(samples.length, 32768)) size *= 2;
-  if (size < 2048) return [];
-  const values = samples.subarray(samples.length - size);
-  const { mean, rms } = signalLevel(values);
-  if (rms < 0.0003) return [];
+  if (size < 1024) return [];
+  const values = soloLevel ? samples : samples.subarray(samples.length - size);
+  const count = values.length;
+  // A denser frequency grid improves peak interpolation on short solo frames.
+  if (soloLevel) while (size < count * 2) size *= 2;
+  const { mean, rms } = soloLevel ?? signalLevel(values);
+  if (rms < (soloLevel ? 0.00015 : 0.0003)) return [];
   const real = new Float64Array(size);
   const imaginary = new Float64Array(size);
-  for (let i = 0; i < size; i++)
+  for (let i = 0; i < count; i++)
     real[i] =
       (values[i] - mean) *
-      (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (size - 1)));
+      (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (count - 1)));
   for (let i = 1, j = 0; i < size; i++) {
     let bit = size >> 1;
     while (j & bit) {
@@ -203,12 +207,12 @@ function spectralPeaks(
   const magnitude = new Float64Array(size / 2);
   let maximum = 0;
   for (let i = 1; i < magnitude.length; i++) {
-    magnitude[i] = (Math.hypot(real[i], imaginary[i]) * 4) / size;
+    magnitude[i] = (Math.hypot(real[i], imaginary[i]) * 4) / count;
     maximum = Math.max(maximum, magnitude[i]);
   }
   // Broadband noise creates thousands of accidental local maxima. Reject it
   // before associating peaks with open strings; a tonal frame concentrates energy.
-  if (maximum < rms * 0.12) return [];
+  if (maximum < rms * (soloLevel ? 0.38 : 0.12)) return [];
   const peaks: SpectralPeak[] = [];
   const binHz = sampleRate / size;
   const floor = Math.max(0.00002, maximum * 0.003);
@@ -233,6 +237,114 @@ function spectralPeaks(
     });
   }
   return peaks;
+}
+
+/**
+ * Estimate a single string from a family of partials. A strong second harmonic
+ * need not be the note, and a lone high E is not proof of a low E. Tuning
+ * targets only rank hypotheses, never supply the measured frequency.
+ */
+export function detectStringPitch(
+  samples: Float32Array,
+  sampleRate: number,
+  targets: readonly number[],
+): PitchEstimate | null {
+  if (!Number.isFinite(sampleRate) || sampleRate <= 0 || !targets.length)
+    return null;
+  const lowest = Math.min(...targets);
+  if (!(lowest > 0) || !Number.isFinite(lowest)) return null;
+  const stride = Math.max(1, Math.floor(sampleRate / 12000));
+  const rate = sampleRate / stride;
+  const duration = lowest < 55 ? 0.28 : 0.18;
+  const count = Math.min(
+    Math.floor(samples.length / stride),
+    Math.round(rate * duration),
+  );
+  if (count < 1024) return detectPitch(samples, sampleRate);
+  const frame = new Float32Array(count);
+  let offset = samples.length - count * stride;
+  for (let i = 0; i < count; i++) {
+    let value = 0;
+    for (let j = 0; j < stride; j++) value += samples[offset++];
+    frame[i] = value / stride;
+  }
+
+  const level = signalLevel(frame);
+  const { rms } = level;
+  // If the entire first part is silence, the Hann window only sees a
+  // fraction of the attack. Wait for enough periods to separate partials.
+  if (
+    rms < 0.00015 ||
+    signalLevel(frame.subarray(0, Math.round(count * 0.48))).rms < rms * 0.12
+  )
+    return null;
+  const peaks = spectralPeaks(frame, rate, level);
+  if (!peaks.length) return null;
+  const strongest = Math.max(...peaks.map((p) => p.amplitude));
+  // Keep the actual pitch even when the string is well out of tune. Exclude
+  // subsonic handling noise and mains hum below the instrument's range.
+  const floor = Math.max(24, lowest * 0.76);
+  const partials = peaks
+    .filter((p) => p.frequency >= floor && p.amplitude >= strongest * 0.055)
+    .sort((a, b) => b.amplitude - a.amplitude)
+    .slice(0, 16);
+  if (!partials.length || partials[0].amplitude < strongest * 0.22) return null;
+
+  let bestScore = 0;
+  let best: PitchEstimate | null = null;
+  const peak = partials[0];
+  // Every candidate must explain the dominant peak. For each prime factor
+  // of its index (2, 3 or 5 up to index 6), require energy outside that
+  // factor's multiples. Partials 2 and 3 support a missing root, 2 and 4 don't.
+  for (let divisor = 1; divisor <= 6; divisor++) {
+    const base = peak.frequency / divisor;
+    if (base < floor || base > 1400) continue;
+    let score = 0,
+      weight = 0,
+      weighted = 0,
+      power = 0;
+    let odd = 0,
+      nonTriple = 0,
+      nonFifth = 0;
+    for (let harmonic = 1; harmonic <= 7; harmonic++) {
+      const expected = base * harmonic;
+      const tolerance = Math.max((0.42 * rate) / count, expected * 0.006);
+      const p = partials.find(
+        (p) => Math.abs(p.frequency - expected) < tolerance,
+      );
+      if (!p) continue;
+      const strength = p.amplitude / peak.amplitude;
+      if (harmonic % 2) odd += strength;
+      if (harmonic % 3) nonTriple += strength;
+      if (harmonic % 5) nonFifth += strength;
+      score += strength / (1 + 0.09 * (harmonic - 1));
+      power += p.amplitude * p.amplitude;
+      // Higher partials offer better relative resolution, but increasing
+      // string stiffness effects make the upper ones less useful for tuning.
+      const w = (strength * Math.min(3, harmonic)) / (1 + 0.18 * harmonic);
+      weighted += (p.frequency / harmonic) * w;
+      weight += w;
+    }
+    if (
+      (divisor % 2 === 0 && odd < 0.13) ||
+      (divisor % 3 === 0 && nonTriple < 0.13) ||
+      (divisor === 5 && nonFifth < 0.13)
+    )
+      continue;
+    const frequency = weighted / weight;
+    const nearString = targets.some(
+      (t) => Math.abs(centsBetween(frequency, t)) < 160,
+    );
+    if (nearString) score *= 1.15;
+    if (score <= bestScore) continue;
+    bestScore = score;
+    // A few narrow peaks in broadband noise should not be treated like
+    // a clean periodic string. Hann amplitudes approximate peak, not RMS.
+    const coverage = Math.min(1, power / (2 * rms * rms));
+    const confidence = Math.min(0.99, 0.69 + 0.38 * Math.sqrt(coverage));
+    best = { frequency, confidence };
+  }
+  return best;
 }
 
 /**

@@ -129,3 +129,66 @@ test("quiet broadband noise, DC and silence never acquire a pitch; reset clears 
   tracker.reset();
   assert.equal(tracker.update(null, 1260, 0), null);
 });
+
+const standard = [82.4069, 110, 146.8324, 195.9977, 246.9417, 329.6276];
+const confident = (frequency: number) => ({ frequency, confidence: 0.99 });
+
+test("a fading low E stays on its measured harmonic until the high E string is played", () => {
+  const tracker = new PitchTracker();
+  const low = standard[0] * 2 ** (-14 / 1200);
+  for (let ms = 0; ms < 1200; ms += 80) {
+    const result = tracker.update(
+      confident(ms < 400 ? low : low * 2),
+      ms,
+      0.1 * Math.exp(-ms / 500),
+      standard,
+    );
+    assert.ok(result && !result.held);
+    assert.ok(Math.abs(cents(result.frequency, low)) < 0.1);
+  }
+  const high = tracker.update(confident(standard[5]), 1200, 0.15, standard);
+  assert.equal(high?.frequency, standard[5]);
+  assert.equal(high?.held, false);
+  tracker.reset();
+  assert.equal(
+    tracker.update(confident(2 * low), 1300, 0.1, standard)?.frequency,
+    2 * low,
+  );
+});
+
+test("reject one strong jump without a new attack, then follow a confirmed change", () => {
+  const tracker = new PitchTracker();
+  tracker.update(confident(110), 0, 0.1, standard);
+  const spike = tracker.update(confident(329.63), 80, 0.08, standard);
+  assert.ok(spike?.held && spike.frequency === 110);
+  assert.equal(
+    tracker.update(confident(110), 160, 0.07, standard)?.held,
+    false,
+  );
+  assert.ok(tracker.update(confident(146.83), 240, 0.07, standard)?.held);
+  assert.equal(
+    tracker.update(confident(146.83), 320, 0.07, standard)?.frequency,
+    146.83,
+  );
+});
+
+test("small alternating errors settle, while a real tuning change is followed", () => {
+  const tracker = new PitchTracker();
+  tracker.update(confident(110), 0, 0.05, standard);
+  for (let i = 1; i <= 12; i++) {
+    const jitter = i % 2 ? 5 : -5;
+    const pitch = tracker.update(
+      confident(110 * 2 ** (jitter / 1200)),
+      i * 80,
+      0.05,
+      standard,
+    );
+    assert.ok(pitch && Math.abs(cents(pitch.frequency, 110)) < 2);
+  }
+  const newPitch = 110 * 2 ** (28 / 1200);
+  for (let i = 13; i <= 18; i++) {
+    const result = tracker.update(confident(newPitch), i * 80, 0.05, standard);
+    assert.ok(result && !result.held);
+    if (i === 18) assert.ok(Math.abs(cents(result.frequency, newPitch)) < 2);
+  }
+});

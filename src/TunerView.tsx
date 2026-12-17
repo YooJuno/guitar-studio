@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { tunings } from "./data/tunings";
 import { TunerAudio, playReference } from "./lib/audio";
-import { detectPitch, detectPolyphonic } from "./lib/pitch";
+import { detectStringPitch, detectPolyphonic } from "./lib/pitch";
 import { PitchTracker } from "./lib/pitch-tracker";
 import type { TrackedPitch } from "./lib/pitch-tracker";
 type TrackedString = TrackedPitch & { cents: number };
@@ -53,7 +53,10 @@ const groups = [
 ];
 const clamp = (value: number, low: number, high: number) =>
   Math.max(low, Math.min(high, value));
-const signed = (value: number) => `${value > 0 ? "+" : ""}${Math.round(value)}`;
+const signed = (value: number) => {
+  const rounded = Math.round(value);
+  return `${rounded > 0 ? "+" : ""}${rounded}`;
+};
 function inputError(error: unknown): string {
   const name = error instanceof Error ? error.name : "";
   if (name === "NotAllowedError" || name === "PermissionDeniedError")
@@ -307,8 +310,14 @@ export default function TunerView({
               }),
             );
           } else {
-            const found = detectPitch(frame.samples, frame.sampleRate);
-            setPitch(tracker.update(found, now, frame.level));
+            const found = detectStringPitch(
+              frame.samples,
+              frame.sampleRate,
+              current.frequencies,
+            );
+            setPitch(
+              tracker.update(found, now, frame.level, current.frequencies),
+            );
           }
         },
         nextDevice || undefined,

@@ -19,6 +19,9 @@ export class PitchTracker {
   private lastFrameAt = -Infinity;
   private noiseFloor = 0.00005;
   private pending: PitchEstimate | null = null;
+  private previousLevel = 0;
+  private attackAt = -Infinity;
+  private previousRaw: number | null = null;
   private readonly holdMs: number;
   private readonly attackConfidence: number;
   private readonly sustainConfidence: number;
@@ -33,6 +36,9 @@ export class PitchTracker {
 
   reset(): void {
     this.last = null;
+    this.previousLevel = 0;
+    this.attackAt = -Infinity;
+    this.previousRaw = null;
     this.pending = null;
     this.lastValidAt = -Infinity;
     this.lastFrameAt = -Infinity;
@@ -40,14 +46,54 @@ export class PitchTracker {
   }
 
   update(
-    estimate: PitchEstimate | null,
+    rawEstimate: PitchEstimate | null,
     nowMs: number,
     level: number,
+    strings?: readonly number[],
   ): TrackedPitch | null {
     if (!Number.isFinite(nowMs)) return null;
-    const elapsed = Math.max(1, Math.min(250, nowMs - this.lastFrameAt));
+    const interval = nowMs - this.lastFrameAt;
+    const elapsed = Math.max(1, Math.min(250, interval));
+    if (interval > 220) {
+      this.pending = null;
+      this.previousRaw = null;
+    }
+    // The level meter sees the onset before the centre of the FFT window.
+    if (level > Math.max(this.minimumLevel, this.previousLevel * 1.7))
+      this.attackAt = nowMs;
+    this.previousLevel = Number.isFinite(level) ? level : 0;
     this.lastFrameAt = nowMs;
     const age = nowMs - this.lastValidAt;
+    let divisor = 1;
+    // When the fundamental fades first, follow the measured harmonic only
+    // while it agrees with the last live string. Never fold a new attack or
+    // a possible higher open string (e.g. switching from E2 to E4).
+    if (
+      rawEstimate &&
+      strings &&
+      this.last &&
+      age <= 180 &&
+      this.attackAt < this.lastValidAt &&
+      nowMs - this.attackAt > 180
+    ) {
+      const ratio = rawEstimate.frequency / this.last.frequency;
+      const harmonic = Math.round(ratio);
+      const nearOpen = (hz: number) =>
+        strings.some((target) => Math.abs(1200 * Math.log2(hz / target)) < 130);
+      if (
+        harmonic >= 2 &&
+        harmonic <= 5 &&
+        Math.abs(1200 * Math.log2(ratio / harmonic)) <= 25 &&
+        nearOpen(this.last.frequency) &&
+        !nearOpen(rawEstimate.frequency)
+      ) {
+        divisor = harmonic;
+      }
+    }
+    const estimate =
+      rawEstimate && divisor > 1
+        ? { ...rawEstimate, frequency: rawEstimate.frequency / divisor }
+        : rawEstimate;
     const usable =
       estimate &&
       Number.isFinite(estimate.frequency) &&
@@ -71,12 +117,13 @@ export class PitchTracker {
       level >= this.minimumLevel &&
       estimate.confidence >= required;
     if (accepted) {
-      const jump = !!this.last && distance > 90;
-      // Strong new notes replace the prior note immediately. Weaker jumps need
-      // a second matching frame so a single noisy estimate does not move it.
+      const jump = !!this.last && age <= this.holdMs && distance >= 65;
+      // A harmonic can look highly periodic even as the string decays.
+      // Confirm a jump except on a clear new attack or after a gap.
       if (
         jump &&
-        estimate.confidence < 0.94 &&
+        (estimate.confidence < 0.94 ||
+          (this.attackAt <= this.lastValidAt && age < 220)) &&
         !(
           this.pending &&
           Math.abs(
@@ -85,16 +132,26 @@ export class PitchTracker {
         )
       ) {
         this.pending = estimate;
+        this.previousRaw = null;
       } else {
-        const smooth = this.last && continuing;
-        const alpha =
-          1 - Math.exp(-elapsed / (estimate.confidence >= 0.95 ? 65 : 110));
-        const frequency = smooth
-          ? Math.exp(
-              Math.log(this.last!.frequency) +
-                alpha * Math.log(estimate.frequency / this.last!.frequency),
-            )
-          : estimate.frequency;
+        let frequency = estimate.frequency;
+        if (continuing && this.last) {
+          // Median in pitch space rejects isolated spikes. A sustained change
+          // gets a faster response than small movements around the centre.
+          const last = this.last.frequency;
+          const raw = estimate.frequency;
+          if (this.previousRaw !== null) {
+            frequency = Math.max(
+              Math.min(last, this.previousRaw),
+              Math.min(Math.max(last, this.previousRaw), raw),
+            );
+          }
+          const delta = Math.log2(frequency / last);
+          const tau = Math.abs(delta * 1200) > 7 ? 85 : 215;
+          const alpha = 1 - Math.exp(-elapsed / tau);
+          frequency = last * 2 ** (alpha * delta);
+        }
+        this.previousRaw = continuing ? estimate.frequency : null;
         this.last = { frequency, confidence: estimate.confidence };
         this.lastValidAt = nowMs;
         this.pending = null;

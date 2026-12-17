@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { detectPitch, detectPolyphonic } from "../src/lib/pitch.ts";
+import {
+  detectPitch,
+  detectPolyphonic,
+  detectStringPitch,
+} from "../src/lib/pitch.ts";
 
 const rate = 48000;
 const samples = 32768;
@@ -125,4 +129,71 @@ test("muted strings and lower-string harmonics are not all reported as played", 
     detectPolyphonic(new Float32Array(samples), rate, targets),
     targets.map(() => null),
   );
+});
+
+const guitar = [82.4069, 110, 146.8324, 195.9977, 246.9417, 329.6276];
+const bass = [27.5, 41.2034, 55, 73.4162, 97.9989, 130.8128];
+
+test("open-string detector uses harmonic evidence without snapping to preset frequencies", () => {
+  for (const targets of [guitar, bass]) {
+    for (const target of targets) {
+      for (const detune of [-41, 17]) {
+        const frequency = target * 2 ** (detune / 1200);
+        for (const harmonics of [
+          [0.08, 1, 0.19, 0.07],
+          [0, 0.8, 1, 0.2],
+          [1],
+        ]) {
+          const found = detectStringPitch(
+            tone(frequency, 0.1, harmonics),
+            rate,
+            targets,
+          );
+          assert.ok(found && found.confidence >= 0.9);
+          assert.ok(
+            Math.abs(cents(found.frequency, frequency)) < 2,
+            `${frequency}: ${found.frequency}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("a pure high E is never divided to match a lower string, even at other sample rates", () => {
+  for (const sampleRate of [44100, 48000, 96000]) {
+    const frequency = 332.9;
+    const samples = tone((frequency * rate) / sampleRate, 0.08, [1, 0.5, 0.11]);
+    const found = detectStringPitch(samples, sampleRate, guitar);
+    assert.ok(found && Math.abs(cents(found.frequency, frequency)) < 2);
+  }
+});
+
+test("single-string detection rejects silence, impulses, noise and out-of-range hum", () => {
+  let seed = 1209;
+  const noise = Float32Array.from({ length: samples }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return (seed / 4294967296 - 0.5) * 0.08;
+  });
+  const impulse = new Float32Array(samples);
+  impulse[samples - 4000] = 0.8;
+  for (const data of [
+    noise,
+    impulse,
+    new Float32Array(samples),
+    tone(60, 0.04, [1]),
+    tone(50, 0.04, [1]),
+    tone(110, 0.0001),
+  ]) {
+    assert.equal(detectStringPitch(data, rate, guitar), null);
+  }
+});
+
+test("the latest pluck replaces a ringing previous string within 180 ms", () => {
+  const previous = tone(guitar[0]);
+  const next = tone(guitar[5], 0.09);
+  const split = samples - Math.round(rate * 0.18);
+  previous.set(next.subarray(split), split);
+  const found = detectStringPitch(previous, rate, guitar);
+  assert.ok(found && Math.abs(cents(found.frequency, guitar[5])) < 2);
 });
